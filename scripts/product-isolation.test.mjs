@@ -29,6 +29,10 @@ test("product workspace creation, isolation, and read-only membership", async ()
       new URL("../supabase/migrations/20261223174817_opportunity_intake.sql", import.meta.url),
       "utf8",
     ));
+    await db.exec(await readFile(
+      new URL("../supabase/migrations/20261223181910_product_audit.sql", import.meta.url),
+      "utf8",
+    ));
     await db.query("insert into auth.users values ($1),($2),($3)", [north, west, viewer]);
     const asUser = (user, work) => db.transaction(async (tx) => {
       await tx.exec("set local role authenticated");
@@ -42,6 +46,9 @@ test("product workspace creation, isolation, and read-only membership", async ()
       (await tx.query("select public.create_agency_workspace('West') as id")).rows[0].id,
     );
     assert.notEqual(createdNorth, createdWest);
+    assert.deepEqual((await asUser(north, (tx) => tx.query(
+      "select action from public.agency_audit_events order by id",
+    ))).rows.map((row) => row.action), ["workspace.created"]);
     const lead = (await asUser(north, (tx) => tx.query(
       `insert into public.agency_opportunities
        (workspace_id,company,title,service,brief,source_reference,permission_basis)
@@ -72,6 +79,13 @@ test("product workspace creation, isolation, and read-only membership", async ()
     assert.equal((await asUser(north, (tx) => tx.query(
       "select status from public.agency_opportunities where id=$1", [lead],
     ))).rows[0].status, "reviewing");
+    assert.deepEqual((await asUser(north, (tx) => tx.query(
+      "select action, previous_status, next_status from public.agency_audit_events order by id",
+    ))).rows.map((row) => [row.action, row.previous_status, row.next_status]), [
+      ["workspace.created", null, null],
+      ["opportunity.created", null, "new"],
+      ["opportunity.reviewed", "new", "reviewing"],
+    ]);
     await assert.rejects(asUser(north, (tx) =>
       tx.query("select public.create_agency_workspace('Second')")));
     await asUser(north, (tx) => tx.query(
@@ -82,6 +96,19 @@ test("product workspace creation, isolation, and read-only membership", async ()
       "select services from public.agency_profiles where workspace_id=$1",
       [createdNorth],
     ))).rows[0].services, "Shopify");
+    assert.equal((await asUser(north, (tx) => tx.query(
+      "select count(*)::int as count from public.agency_audit_events where action='profile.updated'",
+    ))).rows[0].count, 1);
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "insert into public.agency_audit_events(workspace_id,actor_id,action,resource_id) values ($1,$2,'profile.updated',$1)",
+      [createdNorth, north],
+    )));
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "delete from public.agency_audit_events where workspace_id=$1", [createdNorth],
+    )));
+    assert.equal((await asUser(west, (tx) => tx.query(
+      "select count(*)::int as count from public.agency_audit_events",
+    ))).rows[0].count, 1);
     assert.equal((await asUser(west, (tx) => tx.query(
       "select * from public.agency_profiles where workspace_id=$1",
       [createdNorth],
@@ -107,6 +134,9 @@ test("product workspace creation, isolation, and read-only membership", async ()
     assert.equal((await asUser(viewer, (tx) => tx.query(
       "select * from public.agency_opportunities where id=$1", [lead],
     ))).rows.length, 1);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select * from public.agency_audit_events where workspace_id=$1", [createdNorth],
+    ))).rows.length, 0);
     assert.equal((await asUser(viewer, (tx) => tx.query(
       "update public.agency_opportunities set status='archived' where id=$1", [lead],
     ))).affectedRows, 0);

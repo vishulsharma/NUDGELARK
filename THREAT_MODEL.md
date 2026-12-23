@@ -21,6 +21,6 @@ Assets include mailbox access, prospect records, private portfolios, approvals, 
 
 ## Residual risk
 
-The `/product` foundation has a local database isolation test for two accounts, blocked membership escalation, opportunity read and write isolation, a read-only member and revocation. Its hosted auth callback and email delivery have not been tested end to end. Source permission claims are self-reported, and deletion and retention are not implemented. Those are release gates before handling real customer data at scale.
+The `/product` foundation has a local database isolation test for two accounts, blocked membership escalation, opportunity read and write isolation, a read-only member and revocation. Audit tests also check mutation events, cross-workspace visibility and blocked client writes. Supabase accepted two email requests, but the hosted auth callback has not been tested end to end. Source permission claims are self-reported, and deletion and retention are not implemented. Those are release gates before handling real customer data at scale.
 
 A message accepted by a provider may be impossible to recall. Make this clear at approval. An incomplete source can still lead to an inaccurate recommendation. Show the source and unknowns to the reviewer. Revisit this table whenever a new integration, permission or data type is added.

@@ -27,7 +27,7 @@ Prototype 2.1.1 extends the existing 17 modules with bulk lead review, deduplica
 
 2.2 alpha starts with a separate, local shortlist. Two synthetic agencies exercise server sessions, membership checks, PostgreSQL row policies and audit events. Next verify Supabase Auth and migration compatibility in an isolated environment, then extend protected storage to CRM records. Founder validation remains open.
 
-The real product path now lives at `/product`: email sign-in through Supabase, atomic agency creation, a tenant-scoped profile and manually entered opportunities with review status. Its migrations are applied to the Nudgelark project in Mumbai. Local isolation tests and hosted privilege checks cover the database boundary. The Auth redirect setting and end-to-end sign-in remain unverified. Source permissions are recorded from the user but not independently verified. Automated discovery, matching, CRM and delivery are still open.
+The real product path now lives at `/product`: email sign-in through Supabase, atomic agency creation, a tenant-scoped profile, manually entered opportunities with review status, and an owner-only database audit trail for these mutations. Its migrations are applied to the Nudgelark project in Mumbai. Local isolation tests and hosted privilege checks cover the database boundary. The project owner configured the local Auth redirect. Supabase accepted two email sign-in requests, but end-to-end sign-in remains unverified. Source permissions are recorded from the user but not independently verified. Automated discovery, matching, CRM and delivery are still open.
 
 - [ ] Add authentication, membership checks, storage policies and audit events.
 - [ ] Test two workspaces, revoked roles, data deletion and backup restoration.

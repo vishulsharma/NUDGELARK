@@ -29,6 +29,13 @@ const notices: Record<string, string> = {
   "review-saved": "Review status updated.",
 };
 
+const auditLabels: Record<string, string> = {
+  "workspace.created": "Workspace created",
+  "profile.updated": "Agency profile updated",
+  "opportunity.created": "Opportunity added",
+  "opportunity.reviewed": "Opportunity review changed",
+};
+
 export default async function Product({ searchParams }: {
   searchParams: Promise<{ notice?: string }>;
 }) {
@@ -55,6 +62,13 @@ export default async function Product({ searchParams }: {
         .select("id, company, title, service, brief, source_reference, permission_basis, status, captured_at")
         .eq("workspace_id", member.workspace_id)
         .order("captured_at", { ascending: false }).limit(50)
+    : { data: null, error: null };
+  const { data: auditEvents, error: auditError } = member?.role === "owner" && client
+    ? await client.from("agency_audit_events")
+        .select("id, actor_id, action, previous_status, next_status, occurred_at")
+        .eq("workspace_id", member.workspace_id)
+        .order("occurred_at", { ascending: false })
+        .order("id", { ascending: false }).limit(20)
     : { data: null, error: null };
   return (
     <main className="product-shell">
@@ -149,6 +163,23 @@ export default async function Product({ searchParams }: {
                     ))}
                   </div>
                 </section>
+                {member.role === "owner" && (
+                  <section className="product-card"><h2>Recent activity</h2>
+                    <p>Workspace changes recorded by the database. Showing the 20 most recent events.</p>
+                    {auditError && <p role="alert">Activity could not be loaded. Reload to retry.</p>}
+                    {!auditError && !auditEvents?.length && <p>No activity recorded yet.</p>}
+                    <ol className="product-activity">
+                      {auditEvents?.map((event) => (
+                        <li key={event.id}>
+                          <span>{auditLabels[event.action] ?? "Workspace changed"}</span>
+                          {event.action === "opportunity.reviewed" &&
+                            <span> · {event.previous_status} → {event.next_status}</span>}
+                          <small>{event.actor_id === user.id ? "You" : "Team member"} · {new Date(event.occurred_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })} IST</small>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                )}
               </>
             )}
           </>
