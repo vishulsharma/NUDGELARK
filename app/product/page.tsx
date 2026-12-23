@@ -10,6 +10,7 @@ const notices: Record<string, string> = {
   configure: "Set the Supabase and site URL environment variables to enable this workspace.",
   email: "Enter a valid email address.",
   "mail-error": "We could not send a sign-in link. Try again shortly.",
+  "mail-rate-limit": "Too many sign-in links were requested. Use the most recent email already sent, or wait before requesting another.",
   "check-email": "Check your email for a sign-in link.",
   "link-invalid": "This sign-in link is invalid or expired. Request another one.",
   "sign-in": "Sign in to continue.",

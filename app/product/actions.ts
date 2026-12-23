@@ -15,6 +15,7 @@ export async function sendSignIn(form: FormData) {
       emailRedirectTo: new URL("/product/auth/callback", process.env.NUDGELARK_SITE_URL!).toString(),
     },
   });
+  if (error?.status === 429) redirect("/product?notice=mail-rate-limit");
   if (error) redirect("/product?notice=mail-error");
   redirect("/product?notice=check-email");
 }
