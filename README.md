@@ -6,7 +6,7 @@ Nudgelark helps small agencies spot requests for work, decide which ones fit the
 
 ## Real product foundation
 
-`/product` is the first production path. It uses Supabase email sign-in, an authenticated agency workspace, and a private agency profile. This path stores user-entered agency details in Supabase. It does not import leads, run AI or send outreach. The `/dashboard` and `/workspace` routes remain local prototypes.
+`/product` is the first production path. It uses Supabase email sign-in, an authenticated agency workspace, a private agency profile, and manually entered opportunities. Team members with edit access can record a brief, its source reference and permission basis, then change its review status. This path stores user-entered information in Supabase. It does not fetch sources, run AI or send outreach. The `/dashboard` and `/workspace` routes remain local prototypes.
 
 The production migrations in `supabase/migrations` were applied to the Nudgelark Supabase project (`nipgmxkvfahiatqpefav`, Mumbai). The schema under `supabase/local` belongs only to the prototype and must not be pushed to the hosted project. The Cloud workspace has an ignored `.env.local` with the project URL, publishable key and local site URL. Other environments need these variables:
 
@@ -18,7 +18,7 @@ NUDGELARK_SITE_URL=http://127.0.0.1:3000
 
 In Supabase Auth URL Configuration, allow `http://127.0.0.1:3000/product/auth/callback` as a redirect URL. This setting has not been applied through the current Supabase connection. Replace the site URL with the exact deployed origin when hosting and allow its `/product/auth/callback` path. Configure an email provider and rate limits before opening sign-in to the public. Do not put a service role key in this app or environment. The publishable key is intended for the browser; database row policies enforce access.
 
-Start the app and visit `/product`. Enter an email, open its one-time link, create the agency, and save the profile. To check database isolation locally run `pnpm test:product-db`. Hosted authentication, email delivery, migration and backup behavior must be verified in the configured Supabase project before launch.
+Start the app and visit `/product`. Enter an email, open its one-time link, create the agency, save the profile, then add an opportunity from a source you may use. The permission basis is a user attestation, not a platform verification. To check database isolation locally run `pnpm test:product-db`. Hosted authentication, email delivery, data deletion, retention and backup behavior must be verified before launch.
 
 ## Start here
 

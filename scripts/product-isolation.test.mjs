@@ -21,6 +21,14 @@ test("product workspace creation, isolation, and read-only membership", async ()
       new URL("../supabase/migrations/20261223171755_product_foundation.sql", import.meta.url),
       "utf8",
     ));
+    await db.exec(await readFile(
+      new URL("../supabase/migrations/20261223171920_restrict_workspace_rpc.sql", import.meta.url),
+      "utf8",
+    ));
+    await db.exec(await readFile(
+      new URL("../supabase/migrations/20261223174817_opportunity_intake.sql", import.meta.url),
+      "utf8",
+    ));
     await db.query("insert into auth.users values ($1),($2),($3)", [north, west, viewer]);
     const asUser = (user, work) => db.transaction(async (tx) => {
       await tx.exec("set local role authenticated");
@@ -34,6 +42,36 @@ test("product workspace creation, isolation, and read-only membership", async ()
       (await tx.query("select public.create_agency_workspace('West') as id")).rows[0].id,
     );
     assert.notEqual(createdNorth, createdWest);
+    const lead = (await asUser(north, (tx) => tx.query(
+      `insert into public.agency_opportunities
+       (workspace_id,company,title,service,brief,source_reference,permission_basis)
+       values ($1,'Mango & Co.','Store redesign','Shopify',
+       'We need to improve our storefront checkout.',
+       'Brief received directly','direct_request') returning id`,
+      [createdNorth],
+    ))).rows[0].id;
+    assert.equal((await asUser(north, (tx) => tx.query(
+      "select status from public.agency_opportunities where id=$1", [lead],
+    ))).rows[0].status, "new");
+    assert.equal((await asUser(west, (tx) => tx.query(
+      "select * from public.agency_opportunities where id=$1", [lead],
+    ))).rows.length, 0);
+    assert.equal((await asUser(west, (tx) => tx.query(
+      "update public.agency_opportunities set status='qualified' where id=$1", [lead],
+    ))).affectedRows, 0);
+    await assert.rejects(asUser(west, (tx) => tx.query(
+      `insert into public.agency_opportunities
+       (workspace_id,company,title,service,brief,source_reference,permission_basis)
+       values ($1,'Mango & Co.','Store redesign','Shopify',
+       'We need to improve our storefront checkout.',
+       'Brief received directly','direct_request')`, [createdNorth],
+    )));
+    await asUser(north, (tx) => tx.query(
+      "update public.agency_opportunities set status='reviewing' where id=$1", [lead],
+    ));
+    assert.equal((await asUser(north, (tx) => tx.query(
+      "select status from public.agency_opportunities where id=$1", [lead],
+    ))).rows[0].status, "reviewing");
     await assert.rejects(asUser(north, (tx) =>
       tx.query("select public.create_agency_workspace('Second')")));
     await asUser(north, (tx) => tx.query(
@@ -66,10 +104,19 @@ test("product workspace creation, isolation, and read-only membership", async ()
       "update public.agency_profiles set services='stolen' where workspace_id=$1",
       [createdNorth],
     ))).affectedRows, 0);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select * from public.agency_opportunities where id=$1", [lead],
+    ))).rows.length, 1);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "update public.agency_opportunities set status='archived' where id=$1", [lead],
+    ))).affectedRows, 0);
     await db.query("update public.agency_memberships set active=false where user_id=$1", [viewer]);
     assert.equal((await asUser(viewer, (tx) => tx.query(
       "select * from public.agency_profiles where workspace_id=$1",
       [createdNorth],
+    ))).rows.length, 0);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select * from public.agency_opportunities where id=$1", [lead],
     ))).rows.length, 0);
   } finally {
     await db.close();

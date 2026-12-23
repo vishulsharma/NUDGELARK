@@ -68,3 +68,63 @@ export async function saveProfile(form: FormData) {
   if (error || !data) redirect("/product?notice=save-error");
   redirect("/product?notice=saved");
 }
+
+const value = (form: FormData, name: string) => {
+  const raw = form.get(name);
+  return typeof raw === "string" ? raw.trim() : "";
+};
+
+async function editorWorkspace() {
+  const client = await productClient();
+  if (!client) redirect("/product?notice=configure");
+  const { data: auth } = await client.auth.getUser();
+  if (!auth.user) redirect("/product?notice=sign-in");
+  const { data: memberships, error } = await client
+    .from("agency_memberships")
+    .select("workspace_id, role")
+    .eq("user_id", auth.user.id)
+    .eq("active", true);
+  if (error || memberships?.length !== 1 ||
+      !["owner", "editor"].includes(memberships[0].role))
+    redirect("/product?notice=access-denied");
+  return { client, workspaceId: memberships[0].workspace_id };
+}
+
+export async function saveOpportunity(form: FormData) {
+  const { client, workspaceId } = await editorWorkspace();
+  const company = value(form, "company");
+  const title = value(form, "title");
+  const service = value(form, "service");
+  const brief = value(form, "brief");
+  const source_reference = value(form, "source_reference");
+  const permission_basis = value(form, "permission_basis");
+  if (
+    company.length < 2 || company.length > 120 ||
+    title.length < 2 || title.length > 160 ||
+    service.length < 2 || service.length > 100 ||
+    brief.length < 20 || brief.length > 4000 ||
+    source_reference.length < 3 || source_reference.length > 1000 ||
+    !["direct_request", "permitted_public_source", "authorized_other"].includes(permission_basis) ||
+    value(form, "permission_attested") !== "yes"
+  ) redirect("/product?notice=lead-invalid");
+  const { data, error } = await client.from("agency_opportunities")
+    .insert({ workspace_id: workspaceId, company, title, service, brief,
+      source_reference, permission_basis })
+    .select("id").single();
+  if (error || !data) redirect("/product?notice=lead-error");
+  redirect("/product?notice=lead-saved");
+}
+
+export async function reviewOpportunity(form: FormData) {
+  const { client, workspaceId } = await editorWorkspace();
+  const id = value(form, "id");
+  const status = value(form, "status");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ||
+      !["new", "reviewing", "qualified", "archived"].includes(status))
+    redirect("/product?notice=review-invalid");
+  const { data, error } = await client.from("agency_opportunities")
+    .update({ status }).eq("id", id).eq("workspace_id", workspaceId)
+    .select("id").single();
+  if (error || !data) redirect("/product?notice=review-error");
+  redirect("/product?notice=review-saved");
+}

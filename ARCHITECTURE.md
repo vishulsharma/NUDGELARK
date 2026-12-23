@@ -20,7 +20,7 @@ The migration runs once during initial local database creation. Future schema ch
 
 ## Planned production path
 
-The first implemented production slice is `/product`. Supabase Auth supplies the identity, server actions validate the session with `getUser`, and public-schema workspace, membership and profile tables enforce tenant access through row policies. A security-definer function creates the workspace, owner membership and empty profile in one transaction. The user cannot supply the owner ID or edit membership through the app. This path stores agency details only. It does not use the prototype's local code issuer or database.
+The implemented production path is `/product`. Supabase Auth supplies the identity, server actions validate the session with `getUser`, and public-schema workspace, membership, profile and opportunity tables enforce tenant access through row policies. A private-schema security-definer function creates the workspace, owner membership and empty profile in one transaction. The user cannot supply the owner ID or edit membership through the app. Opportunity actions derive one active workspace from the session and the database checks it again. A recorded source permission basis is a user attestation. This path does not use the prototype's local code issuer or database.
 
 | Component | Responsibility | Boundary |
 | --- | --- | --- |

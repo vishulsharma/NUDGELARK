@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { productClient, productConfigured } from "../../server/product";
-import { createAgency, saveProfile, sendSignIn, signOut } from "./actions";
+import { createAgency, reviewOpportunity, saveOpportunity, saveProfile, sendSignIn, signOut } from "./actions";
 import "./product.css";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +20,12 @@ const notices: Record<string, string> = {
   "access-denied": "Your account cannot edit this workspace.",
   "save-error": "The profile could not be saved. Try again.",
   saved: "Profile saved.",
+  "lead-invalid": "Check the opportunity details and confirm you may use the source.",
+  "lead-error": "The opportunity could not be saved. Try again.",
+  "lead-saved": "Opportunity saved for review.",
+  "review-invalid": "Choose a valid review status.",
+  "review-error": "The review status could not be updated.",
+  "review-saved": "Review status updated.",
 };
 
 export default async function Product({ searchParams }: {
@@ -43,6 +49,12 @@ export default async function Product({ searchParams }: {
         .select("services, target_customers, minimum_budget_inr")
         .eq("workspace_id", member.workspace_id).single()
     : { data: null };
+  const { data: opportunities, error: opportunitiesError } = member && client
+    ? await client.from("agency_opportunities")
+        .select("id, company, title, service, brief, source_reference, permission_basis, status, captured_at")
+        .eq("workspace_id", member.workspace_id)
+        .order("captured_at", { ascending: false }).limit(50)
+    : { data: null, error: null };
   return (
     <main className="product-shell">
       <header className="product-header">
@@ -53,7 +65,7 @@ export default async function Product({ searchParams }: {
         <div className="product-intro">
           <p className="product-kicker">REAL PRODUCT · FOUNDATION</p>
           <h1>{workspace?.name ?? "Start your agency workspace"}</h1>
-          <p>Store your agency details in a private workspace. Lead sources and outreach will be added only after their access and review rules are ready.</p>
+          <p>Keep your agency profile and opportunities in a private workspace. Add opportunities from sources you are allowed to use, then review them with your team.</p>
         </div>
         {notice && notices[notice] && <p className="product-notice" role="status">{notices[notice]}</p>}
         {!productConfigured() ? (
@@ -80,15 +92,63 @@ export default async function Product({ searchParams }: {
                 </form>
               </section>
             ) : (
-              <section className="product-card"><h2>Agency profile</h2>
-                <p>These details are saved for your workspace. They are not shared with prospects.</p>
-                <form action={saveProfile}>
-                  <label>Services<textarea name="services" maxLength={500} defaultValue={profile?.services ?? ""} placeholder="For example: Shopify storefronts, Webflow sites" /></label>
-                  <label>Target customers<textarea name="target_customers" maxLength={1000} defaultValue={profile?.target_customers ?? ""} placeholder="Describe the businesses you serve" /></label>
-                  <label>Minimum project budget (₹)<input name="minimum_budget_inr" type="number" min="0" max="1000000000" step="1" defaultValue={profile?.minimum_budget_inr ?? 0} required /></label>
-                  {member.role !== "viewer" && <button type="submit">Save profile</button>}
-                </form>
-              </section>
+              <>
+                <section className="product-card"><h2>Agency profile</h2>
+                  <p>These details are saved for your workspace. They are not shared with prospects.</p>
+                  <form action={saveProfile}>
+                    <label>Services<textarea name="services" maxLength={500} defaultValue={profile?.services ?? ""} placeholder="For example: Shopify storefronts, Webflow sites" /></label>
+                    <label>Target customers<textarea name="target_customers" maxLength={1000} defaultValue={profile?.target_customers ?? ""} placeholder="Describe the businesses you serve" /></label>
+                    <label>Minimum project budget (₹)<input name="minimum_budget_inr" type="number" min="0" max="1000000000" step="1" defaultValue={profile?.minimum_budget_inr ?? 0} required /></label>
+                    {member.role !== "viewer" && <button type="submit">Save profile</button>}
+                  </form>
+                </section>
+                {member.role !== "viewer" && (
+                  <section className="product-card"><h2>Add an opportunity</h2>
+                    <p>Record a brief you received or have permission to evaluate. No source is fetched and nothing is sent.</p>
+                    <form action={saveOpportunity}>
+                      <label>Company<input name="company" minLength={2} maxLength={120} required /></label>
+                      <label>Project title<input name="title" minLength={2} maxLength={160} required /></label>
+                      <label>Service needed<input name="service" minLength={2} maxLength={100} required /></label>
+                      <label>Project brief<textarea name="brief" minLength={20} maxLength={4000} required /></label>
+                      <label>Source reference<input name="source_reference" minLength={3} maxLength={1000} placeholder="Link or internal reference" required /></label>
+                      <label>Permission to use this source
+                        <select name="permission_basis" required defaultValue="">
+                          <option value="" disabled>Choose one</option>
+                          <option value="direct_request">Direct request to our agency</option>
+                          <option value="permitted_public_source">Public source permitting this use</option>
+                          <option value="authorized_other">Other authorized source</option>
+                        </select>
+                      </label>
+                      <label className="product-check"><input type="checkbox" name="permission_attested" value="yes" required />I confirm our agency may use this information for internal evaluation.</label>
+                      <button type="submit">Save opportunity</button>
+                    </form>
+                  </section>
+                )}
+                <section className="product-card"><h2>Opportunities</h2>
+                  <p>Showing the 50 most recent entries. Briefs and source references are shown as entered by your team.</p>
+                  {opportunitiesError && <p role="alert">Opportunities could not be loaded. Reload to retry.</p>}
+                  {!opportunitiesError && !opportunities?.length && <p>No opportunities recorded yet.</p>}
+                  <div className="product-leads">
+                    {opportunities?.map((lead) => (
+                      <article key={lead.id}>
+                        <div className="product-lead-head"><div><strong>{lead.company}</strong><h3>{lead.title}</h3></div><span>{lead.status}</span></div>
+                        <p>{lead.service} · Added {new Date(lead.captured_at).toLocaleDateString("en-IN")}</p>
+                        <details><summary>Read brief and source</summary><p>{lead.brief}</p><p>Source: {lead.source_reference}</p><p>Permission: {lead.permission_basis.replaceAll("_", " ")}</p></details>
+                        {member.role !== "viewer" && (
+                          <form action={reviewOpportunity} className="product-review">
+                            <input type="hidden" name="id" value={lead.id} />
+                            <label>Review status<select name="status" defaultValue={lead.status}>
+                              <option value="new">New</option><option value="reviewing">Reviewing</option>
+                              <option value="qualified">Qualified</option><option value="archived">Archived</option>
+                            </select></label>
+                            <button type="submit">Update</button>
+                          </form>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              </>
             )}
           </>
         )}
