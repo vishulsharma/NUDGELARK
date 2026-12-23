@@ -242,6 +242,9 @@ export function Navigation({
           </span>
           <progress max={limit} value={Math.min(spent, limit)} />
         </button>
+        <Link className="home-return" prefetch={false} href="/workspace">
+          Secure workspace <ArrowUpRight size={15} />
+        </Link>
         <Link className="home-return" href="/">
           Back to website <ArrowUpRight size={15} />
         </Link>

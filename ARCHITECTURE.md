@@ -10,7 +10,13 @@ The [approval queue](app/dashboard/approvals.tsx) holds draft snapshots keyed by
 
 [Reporting](app/dashboard/insights.ts) derives both Overview and Analytics from the same 32 scored records, ratings and in-memory CRM state. Historical campaign outcomes are separate fixtures. [Saved monitors](app/dashboard/monitors.tsx) evaluate the same records synchronously without network requests or background jobs. Session events carry a company key, category, timestamp and short description. Seed company IDs retain their original fixture keys. Approved leads use source IDs and new records use UUIDs. Contacts, deals and meetings reference the company ID across renames. Campaign audience labels come from immutable lead fixtures. Production storage would require tenant-scoped immutable IDs.
 
-[Agent runs](app/dashboard/automation.tsx) and [inbox threads](app/dashboard/sections.tsx) are preset. No identity, database or real tenant isolation exists. Reset remounts the session.
+[Agent runs](app/dashboard/automation.tsx) and [inbox threads](app/dashboard/sections.tsx) are preset. The public demo has no identity or database. Reset remounts its session.
+
+## 2.2 alpha
+
+The [local API](app/api/workspace/route.ts) handles a separate protected shortlist. A short-lived opaque session identifies a fictional user. The [store](server/local.ts) starts embedded PostgreSQL with PGlite and supplies a local auth.uid() fixture. Each user transaction switches to the authenticated role, sets the actor locally and requires one active membership. The [migration](supabase/migrations/202612230001_workspace.sql) defines policies and a transactionally coupled audit trigger. The process owns the database for bootstrapping. It must never be exposed to untrusted clients. Only lead fixture IDs are persisted in the shortlist.
+
+The migration runs once during initial local database creation. Future schema changes require a migration runner. Supabase Auth, hosted migrations and pooled production connections have not been tested. Browser tests use an isolated in-memory database and a separate code directory.
 
 ## Planned production path
 

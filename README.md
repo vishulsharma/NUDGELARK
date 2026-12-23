@@ -2,7 +2,7 @@
 
 Nudgelark helps small agencies spot requests for work, decide which ones fit their portfolio and prepare a reply for review.
 
-**Status** — Nudgelark 2.1.1 runs locally with Next.js, TypeScript and Tailwind CSS. The 17-module dashboard uses 32 fictional opportunities. All matching runs locally and every decision is simulated.
+**Status** — Nudgelark 2.2 alpha includes a separate local workspace. The 2.1.1 demo runs locally with Next.js, TypeScript and Tailwind CSS. The 17-module dashboard uses 32 fictional opportunities. All matching runs locally and every decision is simulated.
 
 ## Start here
 
@@ -20,6 +20,12 @@ pnpm.cmd dev
 
 Open [the local demo](http://127.0.0.1:3000). Stop the server with Ctrl+C before building. No environment file, login or API key is needed. The initial install and the optional audit use the package registry.
 
+## 2.2 alpha · protected shortlist
+
+Open [Secure workspace](http://127.0.0.1:3000/workspace) on the local preview. In a second terminal in this project run `pnpm.cmd access north`. Paste the one-time code into the local sign-in screen within five minutes. Sign out and repeat with `west` for another agency or `viewer` for read-only access to Studio North. Keep the codes private. Anyone with project filesystem access can issue these local test codes.
+
+Save a fictional lead and reload to check persistence. Only the shortlist and its activity use the embedded PostgreSQL database under .nudgelark/pg. Run one server at a time. Restarting the server ends sessions. The public demo and its Reset button cannot change the protected shortlist. The protected page requires the 127.0.0.1 address.
+
 ## Check a change
 
 ```powershell
@@ -27,6 +33,7 @@ pnpm.cmd peers check
 pnpm.cmd audit
 pnpm.cmd lint
 pnpm.cmd typecheck
+pnpm.cmd test:db
 pnpm.cmd build
 pnpm.cmd test
 ```

@@ -10,6 +10,7 @@ export default defineConfig({
     serviceWorkers: "block",
   },
   webServer: {
+    env: { NUDGELARK_TEST: "1" },
     command: "pnpm start -p 3147",
     url: "http://127.0.0.1:3147",
     timeout: 90000,

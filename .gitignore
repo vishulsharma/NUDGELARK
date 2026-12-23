@@ -7,3 +7,5 @@ test-results/
 playwright-report/
 .pnpm-store/
 *.log
+
+.nudgelark/

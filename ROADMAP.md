@@ -25,6 +25,8 @@ Prototype 2.1.1 extends the existing 17 modules with bulk lead review, deduplica
 
 ## 3. Isolate workspaces
 
+2.2 alpha starts with a separate, local shortlist. Two synthetic agencies exercise server sessions, membership checks, PostgreSQL row policies and audit events. Next verify Supabase Auth and migration compatibility in an isolated environment, then extend protected storage to CRM records. Founder validation remains open.
+
 - [ ] Add authentication, membership checks, storage policies and audit events.
 - [ ] Test two workspaces, revoked roles, data deletion and backup restoration.
 

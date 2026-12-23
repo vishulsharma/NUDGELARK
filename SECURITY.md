@@ -2,6 +2,12 @@
 
 The local demo binds to loopback. [Response headers](next.config.ts) restrict framing, form submissions and resource origins. Inline scripts and styles remain enabled for framework rendering. Development allows script evaluation. Never expose this build to real customer data. Browser state can be altered by the viewer and confers no authority. Settings can pause simulated agent runs and approvals and cap example runs. These browser controls and the recent activity list are demonstration features. They cannot enforce authorization or serve as a production audit log. Integration panels expose descriptions without credential inputs. The opt-out example is a UI demonstration. A live implementation still requires server-enforced suppression. Signal scans are local and run on demand or when the simulated clock advances. No scheduler persists outside the page. Opt-outs block affected approvals, including dependent campaigns. Article citations are plain text and never fetched. The simulation pause blocks scans, agent runs and approvals. Company activity descriptions omit message contents and meeting notes. Rating groups are local UI filters without identity enforcement. The production controls below and public reporting channel remain planned.
 
+## Local 2.2 boundary
+
+Only the isolated shortlist uses server checks. The local operator can mint five-minute access codes for synthetic accounts. Code filenames and in-memory session keys use SHA-256 digests. Sessions last 30 minutes, with HttpOnly, SameSite Strict cookies scoped to the local API. HTTP loopback lacks TLS and Secure cookies. Do not use other untrusted services on the same host. Mutations check the origin and a session-specific value. Database policies limit reads and writes and prevent ordinary users from modifying audit rows. The filesystem owner retains full control. Protect the ignored .nudgelark directory. Unused expired code files can remain on disk but are rejected on redemption.
+
+Before any live use replace the local issuer, add abuse controls, enforce HTTPS and secure cookies, separate migration privileges and verify backup, deletion, retention and revocation procedures.
+
 ## Access model
 
 - Owners manage membership, integrations, exports and billing. Require fresh authentication for sensitive changes.
