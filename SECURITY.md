@@ -4,6 +4,8 @@ The local demo binds to loopback. [Response headers](next.config.ts) restrict fr
 
 ## Local 2.2 boundary
 
+The separate `/product` path uses Supabase email authentication and row policies for the agency profile. Its publishable key is not privileged. Server actions derive the account from `getUser`; the create-workspace function derives the owner from `auth.uid()`. Product setup still needs hosted checks for email abuse limits, HTTPS, backup and restore, deletion, and revocation before launch. There are no real lead or delivery integrations in this path.
+
 Only the isolated shortlist uses server checks. The local operator can mint five-minute access codes for synthetic accounts. Code filenames and in-memory session keys use SHA-256 digests. Sessions last 30 minutes, with HttpOnly, SameSite Strict cookies scoped to the local API. HTTP loopback lacks TLS and Secure cookies. Do not use other untrusted services on the same host. Mutations check the origin and a session-specific value. Database policies limit reads and writes and prevent ordinary users from modifying audit rows. The filesystem owner retains full control. Protect the ignored .nudgelark directory. Unused expired code files can remain on disk but are rejected on redemption.
 
 Before any live use replace the local issuer, add abuse controls, enforce HTTPS and secure cookies, separate migration privileges and verify backup, deletion, retention and revocation procedures.

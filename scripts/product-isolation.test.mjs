@@ -1,0 +1,77 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+
+const north = "20000000-0000-4000-8000-000000000011";
+const west = "20000000-0000-4000-8000-000000000012";
+const viewer = "20000000-0000-4000-8000-000000000013";
+
+test("product workspace creation, isolation, and read-only membership", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create role authenticated nologin;
+      create role anon nologin;
+      create schema auth;
+      create table auth.users(id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+      $$;`);
+    await db.exec(await readFile(
+      new URL("../supabase/migrations/20261223171755_product_foundation.sql", import.meta.url),
+      "utf8",
+    ));
+    await db.query("insert into auth.users values ($1),($2),($3)", [north, west, viewer]);
+    const asUser = (user, work) => db.transaction(async (tx) => {
+      await tx.exec("set local role authenticated");
+      await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [user]);
+      return work(tx);
+    });
+    const createdNorth = await asUser(north, async (tx) =>
+      (await tx.query("select public.create_agency_workspace('North') as id")).rows[0].id,
+    );
+    const createdWest = await asUser(west, async (tx) =>
+      (await tx.query("select public.create_agency_workspace('West') as id")).rows[0].id,
+    );
+    assert.notEqual(createdNorth, createdWest);
+    await assert.rejects(asUser(north, (tx) =>
+      tx.query("select public.create_agency_workspace('Second')")));
+    await asUser(north, (tx) => tx.query(
+      "update public.agency_profiles set services='Shopify' where workspace_id=$1",
+      [createdNorth],
+    ));
+    assert.equal((await asUser(north, (tx) => tx.query(
+      "select services from public.agency_profiles where workspace_id=$1",
+      [createdNorth],
+    ))).rows[0].services, "Shopify");
+    assert.equal((await asUser(west, (tx) => tx.query(
+      "select * from public.agency_profiles where workspace_id=$1",
+      [createdNorth],
+    ))).rows.length, 0);
+    assert.equal((await asUser(west, (tx) => tx.query(
+      "update public.agency_profiles set services='stolen' where workspace_id=$1",
+      [createdNorth],
+    ))).affectedRows, 0);
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "insert into public.agency_memberships values ($1,$2,'owner',true)",
+      [createdNorth, viewer],
+    )));
+    await db.query("insert into public.agency_memberships values ($1,$2,'viewer',true)",
+      [createdNorth, viewer]);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select * from public.agency_profiles where workspace_id=$1",
+      [createdNorth],
+    ))).rows.length, 1);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "update public.agency_profiles set services='stolen' where workspace_id=$1",
+      [createdNorth],
+    ))).affectedRows, 0);
+    await db.query("update public.agency_memberships set active=false where user_id=$1", [viewer]);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select * from public.agency_profiles where workspace_id=$1",
+      [createdNorth],
+    ))).rows.length, 0);
+  } finally {
+    await db.close();
+  }
+});

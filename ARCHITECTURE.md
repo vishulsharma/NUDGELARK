@@ -14,11 +14,13 @@ The [approval queue](app/dashboard/approvals.tsx) holds draft snapshots keyed by
 
 ## 2.2 alpha
 
-The [local API](app/api/workspace/route.ts) handles a separate protected shortlist. A short-lived opaque session identifies a fictional user. The [store](server/local.ts) starts embedded PostgreSQL with PGlite and supplies a local auth.uid() fixture. Each user transaction switches to the authenticated role, sets the actor locally and requires one active membership. The [migration](supabase/migrations/202612230001_workspace.sql) defines policies and a transactionally coupled audit trigger. The process owns the database for bootstrapping. It must never be exposed to untrusted clients. Only lead fixture IDs are persisted in the shortlist.
+The [local API](app/api/workspace/route.ts) handles a separate protected shortlist. A short-lived opaque session identifies a fictional user. The [store](server/local.ts) starts embedded PostgreSQL with PGlite and supplies a local auth.uid() fixture. Each user transaction switches to the authenticated role, sets the actor locally and requires one active membership. The [local schema](supabase/local/workspace.sql) defines policies and a transactionally coupled audit trigger. The process owns the database for bootstrapping. It must never be exposed to untrusted clients. Only lead fixture IDs are persisted in the shortlist.
 
 The migration runs once during initial local database creation. Future schema changes require a migration runner. Supabase Auth, hosted migrations and pooled production connections have not been tested. Browser tests use an isolated in-memory database and a separate code directory.
 
 ## Planned production path
+
+The first implemented production slice is `/product`. Supabase Auth supplies the identity, server actions validate the session with `getUser`, and public-schema workspace, membership and profile tables enforce tenant access through row policies. A security-definer function creates the workspace, owner membership and empty profile in one transaction. The user cannot supply the owner ID or edit membership through the app. This path stores agency details only. It does not use the prototype's local code issuer or database.
 
 | Component | Responsibility | Boundary |
 | --- | --- | --- |

@@ -4,6 +4,22 @@ Nudgelark helps small agencies spot requests for work, decide which ones fit the
 
 **Status** — Nudgelark 2.2 alpha includes a separate local workspace. The 2.1.1 demo runs locally with Next.js, TypeScript and Tailwind CSS. The 17-module dashboard uses 32 fictional opportunities. All matching runs locally and every decision is simulated.
 
+## Real product foundation
+
+`/product` is the first production path. It uses Supabase email sign-in, an authenticated agency workspace, and a private agency profile. This path stores user-entered agency details in Supabase. It does not import leads, run AI or send outreach. The `/dashboard` and `/workspace` routes remain local prototypes.
+
+The production migrations in `supabase/migrations` were applied to the Nudgelark Supabase project (`nipgmxkvfahiatqpefav`, Mumbai). The schema under `supabase/local` belongs only to the prototype and must not be pushed to the hosted project. The Cloud workspace has an ignored `.env.local` with the project URL, publishable key and local site URL. Other environments need these variables:
+
+```text
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
+NUDGELARK_SITE_URL=http://127.0.0.1:3000
+```
+
+In Supabase Auth URL Configuration, allow `http://127.0.0.1:3000/product/auth/callback` as a redirect URL. This setting has not been applied through the current Supabase connection. Replace the site URL with the exact deployed origin when hosting and allow its `/product/auth/callback` path. Configure an email provider and rate limits before opening sign-in to the public. Do not put a service role key in this app or environment. The publishable key is intended for the browser; database row policies enforce access.
+
+Start the app and visit `/product`. Enter an email, open its one-time link, create the agency, and save the profile. To check database isolation locally run `pnpm test:product-db`. Hosted authentication, email delivery, migration and backup behavior must be verified in the configured Supabase project before launch.
+
 ## Start here
 
 Open the folder containing this README as the Codex project root. Read [AGENTS.md](AGENTS.md) before making changes. See [ROADMAP.md](ROADMAP.md) for milestones.
@@ -34,6 +50,7 @@ pnpm.cmd audit
 pnpm.cmd lint
 pnpm.cmd typecheck
 pnpm.cmd test:db
+pnpm.cmd test:product-db
 pnpm.cmd build
 pnpm.cmd test
 ```

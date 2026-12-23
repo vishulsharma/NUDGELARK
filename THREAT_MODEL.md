@@ -21,4 +21,6 @@ Assets include mailbox access, prospect records, private portfolios, approvals, 
 
 ## Residual risk
 
+The `/product` foundation has a local database isolation test for two accounts, blocked membership escalation, a read-only member and revocation. Its hosted auth callback, email delivery and Supabase deployment have not been tested against a configured project. Those are release gates for this path.
+
 A message accepted by a provider may be impossible to recall. Make this clear at approval. An incomplete source can still lead to an inaccurate recommendation. Show the source and unknowns to the reviewer. Revisit this table whenever a new integration, permission or data type is added.

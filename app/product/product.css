@@ -1,0 +1,16 @@
+.product-shell{min-height:100vh;background:#f6f8f5;color:#19372d;font-family:Arial,sans-serif}
+.product-header{display:flex;justify-content:space-between;align-items:center;padding:1.2rem max(1.5rem,calc((100vw - 960px)/2));border-bottom:1px solid #d8e2d9;background:#fff}
+.product-header a{color:inherit;font-weight:800;text-decoration:none;font-size:1.2rem}
+.product-header span,.product-kicker{font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:#567267}
+.product-content{max-width:760px;margin:0 auto;padding:clamp(2rem,6vw,5rem) 1.5rem}
+.product-intro h1{font-size:clamp(2rem,4vw,3rem);line-height:1.12;margin:.6rem 0}
+.product-intro p:last-child{max-width:600px;color:#496357;line-height:1.6}
+.product-card{background:#fff;border:1px solid #d8e2d9;border-radius:16px;padding:clamp(1.3rem,3vw,2rem);margin-top:2rem;box-shadow:0 12px 35px #1733270a}
+.product-card h2{margin:0 0 .5rem;font-size:1.35rem}.product-card p{color:#496357;line-height:1.5}
+.product-card form{display:grid;gap:1.2rem;margin-top:1.5rem}.product-card label{display:grid;gap:.45rem;font-weight:650}
+.product-card input,.product-card textarea{border:1px solid #aabcae;border-radius:8px;padding:.75rem;font:inherit;color:#19372d;background:#fff;width:100%}
+.product-card textarea{min-height:100px;resize:vertical}.product-card :is(input,textarea,button):focus-visible,.product-identity button:focus-visible{outline:3px solid #b3d890;outline-offset:2px}
+.product-card button{justify-self:start;border:0;border-radius:8px;background:#23553d;color:#fff;font:inherit;font-weight:650;padding:.8rem 1.2rem;cursor:pointer}
+.product-notice{padding:.9rem 1rem;border-radius:8px;background:#e4f3dc;color:#244a2b;margin-top:1.5rem}
+.product-identity{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-top:2rem;color:#496357}.product-identity button{border:1px solid #aabcae;border-radius:8px;background:#fff;padding:.6rem .85rem;cursor:pointer}
+@media(max-width:500px){.product-identity{align-items:flex-start;flex-direction:column}.product-header{padding:1rem 1.5rem}}
