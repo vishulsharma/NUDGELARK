@@ -1,6 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import { assess, opportunities } from "../app/dashboard/opportunities";
-import { profileSeed } from "../app/dashboard/model";
+import { isStale, pitchEvidence } from "../app/dashboard/dependencies";
+import {
+  profileSeed,
+  factsSeed,
+  type RequestItem,
+} from "../app/dashboard/model";
 const violations = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page, baseURL }) => {
   const errors: string[] = [];
@@ -426,4 +431,102 @@ test("ranking, readiness and exclusion boundaries", () => {
     }
     if (l.signal !== "Request") expect(row.intent).toBeLessThan(75);
   }
+});
+
+test("notifications, scoped evidence changes, archived drafts and funnel", async ({
+  page: p,
+}, info) => {
+  test.setTimeout(90000);
+  const click = (n: string) => btn(p, n).click();
+  await nav(p, "Buying Signals");
+  await click("Open Mango & Co.");
+  await p.getByLabel("Pitch draft").fill("Preserved local question");
+  await click("Submit for review");
+  await expect(p.locator(".evidence-line")).toContainText(
+    "Project estimates v1",
+  );
+  async function revise(title: string) {
+    await nav(p, "Knowledge Base");
+    await click("Edit " + title);
+    await p.getByLabel("Source citation").fill("Fictional handbook revision");
+    await p.getByLabel("Verified for use in demo drafts").check();
+    await click("Save article");
+    await p.getByText("Version history (1)").first().click();
+    await expect(p.locator(".kb-history[open]")).toContainText("v1");
+  }
+  await revise("Discovery calls");
+  await click("Open notifications");
+  await click("Review pitch · Mango & Co. →");
+  await expect(btn(p, "Simulate approval")).toBeEnabled();
+  await revise("Project estimates");
+  await nav(p, "Approval Center");
+  await expect(btn(p, "Simulate approval")).toBeDisabled();
+  await p.getByLabel("Feedback for revision").fill("Refresh source");
+  await click("Return for edits");
+  await click("Open source");
+  await p.getByText("Sources changed · View previous draft").click();
+  await expect(p.locator(".kb-history")).toContainText(
+    "Preserved local question",
+  );
+  await expect(p.getByLabel("Pitch draft")).not.toHaveValue(
+    "Preserved local question",
+  );
+  await click("Submit for review");
+  await click("Simulate approval");
+  await click("Open company");
+  await click("Add deal");
+  await click("Save deal");
+  await nav(p, "Analytics");
+  const funnel = p.getByRole("region", { name: "Conversion funnel" });
+  await expect(funnel.locator("strong")).toHaveText(["32", "1", "1", "1", "0"]);
+  await p.screenshot({ path: info.outputPath("funnel.png"), fullPage: true });
+});
+
+test("campaign requires its exact approved pitch, current evidence and unsuppressed recipient", () => {
+  const lead = opportunities[0];
+  const sample = {
+    id: "sample",
+    version: 1,
+    name: "Sample",
+    detail: "Redesign",
+    service: lead.service,
+    verified: true,
+  };
+  const pitch: RequestItem = {
+    kind: "Pitch",
+    company: lead.company,
+    sourceId: lead.sourceId,
+    requestId: "pitch",
+    version: 1,
+    status: "Approved",
+    id: 0,
+    sample: sample.name,
+    reason: "",
+    body: "Test",
+    parents: [],
+    ...pitchEvidence(lead, profileSeed, sample, factsSeed),
+  };
+  const campaign: RequestItem = {
+    ...pitch,
+    kind: "Campaign",
+    requestId: "sequence",
+    sourceId: "campaign",
+    audience: [lead.company],
+    parents: [pitch.requestId],
+    status: "Pending",
+  };
+  const invalid = (parent: RequestItem, blocked: string[] = [], version = 1) =>
+    isStale(
+      campaign,
+      [parent],
+      profileSeed,
+      [{ ...sample, version }],
+      factsSeed,
+      new Set(blocked),
+    );
+  expect(invalid(pitch)).toBe(false);
+  expect(invalid({ ...pitch, requestId: "replacement" })).toBe(true);
+  expect(invalid({ ...pitch, status: "Returned" })).toBe(true);
+  expect(invalid(pitch, [lead.sourceId])).toBe(true);
+  expect(invalid(pitch, [], 2)).toBe(true);
 });

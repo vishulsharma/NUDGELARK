@@ -219,7 +219,8 @@ function ProfileForm({
   );
 }
 
-type Entry = Fact &
+type Entry = Pick<Fact, "title" | "body" | "verified"> &
+  Partial<Pick<Fact, "category" | "citation">> &
   Pick<Sample, "service" | "industry" | "keywords" | "outcome">;
 
 function EntryForm({
@@ -238,7 +239,14 @@ function EntryForm({
   close: () => void;
 }) {
   const [entry, setEntry] = useState<Entry>(
-    entries[index] ?? { title: "", body: "", service: "", verified: false },
+    entries[index] ?? {
+      title: "",
+      body: "",
+      service: "",
+      category: "General",
+      citation: "Studio North · Demo handbook",
+      verified: false,
+    },
   );
   const [error, setError] = useState("");
   function change(field: Exclude<keyof Entry, "verified">, value: string) {
@@ -250,7 +258,12 @@ function EntryForm({
     const title = clean(entry.title),
       body = entry.body.trim(),
       service = clean(entry.service);
-    if (!title || !body || (project && !service)) {
+    if (
+      !title ||
+      !body ||
+      (project && !service) ||
+      (!project && (!entry.category?.trim() || !entry.citation?.trim()))
+    ) {
       setError("Enter text in every field.");
       return;
     }
@@ -374,6 +387,32 @@ function EntryForm({
           </p>
         </>
       )}
+      {!project && (
+        <>
+          <label>
+            Category
+            <input
+              required
+              maxLength={50}
+              value={entry.category}
+              onChange={(e) => change("category", e.target.value)}
+            />
+          </label>
+          <label>
+            Source citation
+            <input
+              required
+              maxLength={120}
+              value={entry.citation}
+              onChange={(e) => change("citation", e.target.value)}
+            />
+          </label>
+          <p>
+            Use fictional source labels only. Draft suggestions use verified
+            answers shorter than 220 characters.
+          </p>
+        </>
+      )}
       <label className="intel-check">
         <input
           type="checkbox"
@@ -418,6 +457,7 @@ export function Intelligence({
   const [editing, setEditing] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
+  const [category, filter] = useState("");
   const brain = view === "Business Brain";
   const project = view === "Portfolio";
   const entries: Entry[] = project
@@ -433,12 +473,21 @@ export function Intelligence({
     : facts.map((f) => ({ ...f, service: "" }));
   const matches = entries
     .map((entry, index) => ({ ...entry, index }))
-    .filter((e) =>
-      keyFor(
-        [e.title, e.body, e.service, e.industry, e.keywords, e.outcome].join(
-          " ",
-        ),
-      ).includes(keyFor(query)),
+    .filter(
+      (e) =>
+        keyFor(
+          [
+            e.title,
+            e.body,
+            e.service,
+            e.industry,
+            e.keywords,
+            e.outcome,
+            e.category,
+            e.citation,
+          ].join(" "),
+        ).includes(keyFor(query)) &&
+        (!category || e.category === category),
     );
   const Icon = project ? BriefcaseBusiness : BookOpen;
   const action = brain
@@ -460,9 +509,12 @@ export function Intelligence({
   function save(entry: Entry) {
     if (editing === null) return;
     const { title, service, body, verified } = entry;
+    const id = crypto.randomUUID();
     if (project)
       setSamples((prev) =>
         replaceOrAdd(prev, editing, {
+          id: prev[editing]?.id ?? id,
+          version: (prev[editing]?.version ?? 0) + 1,
           name: title,
           detail: body,
           industry: entry.industry,
@@ -474,8 +526,30 @@ export function Intelligence({
       );
     else
       setFacts((prev) =>
-        replaceOrAdd(prev, editing, { title, body, verified }),
+        replaceOrAdd(prev, editing, {
+          title,
+          body,
+          verified,
+          id: prev[editing]?.id ?? id,
+          version: (prev[editing]?.version ?? 0) + 1,
+          category: entry.category!.trim(),
+          citation: entry.citation!.trim(),
+          history: prev[editing]
+            ? [
+                ...prev[editing].history,
+                {
+                  title: prev[editing].title,
+                  body: prev[editing].body,
+                  category: prev[editing].category,
+                  citation: prev[editing].citation,
+                  verified: prev[editing].verified,
+                  version: prev[editing].version,
+                },
+              ]
+            : [],
+        }),
       );
+    filter("");
     setQuery("");
     close(
       verified
@@ -548,6 +622,17 @@ export function Intelligence({
         </>
       ) : (
         <>
+          {!project && (
+            <label className="kb-filter">
+              Category filter
+              <select value={category} onChange={(e) => filter(e.target.value)}>
+                <option value="">All categories</option>
+                {[...new Set(facts.map((f) => f.category))].map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="intel-search">
             <Search size={18} />
             <input
@@ -587,6 +672,36 @@ export function Intelligence({
                 <div>
                   <h2>{entry.title}</h2>
                   <p>{entry.body}</p>
+                  {!project && (
+                    <>
+                      <p className="kb-source">
+                        {entry.category} · v{facts[entry.index].version} ·{" "}
+                        {entry.citation}
+                      </p>
+                      {facts[entry.index].history.length > 0 && (
+                        <details className="kb-history">
+                          <summary>
+                            Version history ({facts[entry.index].history.length}
+                            )
+                          </summary>
+                          {[...facts[entry.index].history]
+                            .reverse()
+                            .map((a) => (
+                              <div key={a.version}>
+                                <strong>
+                                  v{a.version} · {a.title}
+                                </strong>
+                                <p>{a.body}</p>
+                                <small>
+                                  {a.category} · {a.citation} ·{" "}
+                                  {a.verified ? "Verified" : "Draft"}
+                                </small>
+                              </div>
+                            ))}
+                        </details>
+                      )}
+                    </>
+                  )}
                   {entry.outcome && (
                     <p>
                       <b>Result</b> · {entry.outcome}
@@ -625,7 +740,13 @@ export function Intelligence({
             <div className="surface intel-row">
               <b>{project ? "No projects found" : "No articles found"}</b>
               {query && (
-                <button className="intel-quiet" onClick={() => setQuery("")}>
+                <button
+                  className="intel-quiet"
+                  onClick={() => {
+                    setQuery("");
+                    filter("");
+                  }}
+                >
                   Clear search
                 </button>
               )}
@@ -718,15 +839,19 @@ function Targets({
     } else {
       const data = new FormData(e.currentTarget);
       const entry = Object.fromEntries(
-        Object.entries(current).map(([k, v]) => [
-          k,
-          typeof v === "number"
-            ? Number(data.get(k))
-            : k === "name"
-              ? clean(String(data.get(k)))
-              : csv(String(data.get(k))),
-        ]),
+        Object.entries(current)
+          .filter(([k]) => k in fields)
+          .map(([k, v]) => [
+            k,
+            typeof v === "number"
+              ? Number(data.get(k))
+              : k === "name"
+                ? clean(String(data.get(k)))
+                : csv(String(data.get(k))),
+          ]),
       ) as ICP;
+      entry.id = index < 0 ? crypto.randomUUID() : current.id;
+      entry.version = index < 0 ? 1 : current.version + 1;
       if (
         !entry.name ||
         profile.icps.some(
@@ -829,7 +954,7 @@ function Targets({
                 Exclusions match phrases. The higher budget minimum applies.
               </p>
               <div className="icp-grid">
-                {(Object.keys(fields) as (keyof ICP)[]).map((k) => {
+                {(Object.keys(fields) as (keyof typeof fields)[]).map((k) => {
                   const numeric = typeof current[k] === "number";
                   return (
                     <label key={k}>

@@ -317,3 +317,97 @@
     height: 28px;
   }
 }
+
+.task-center > button,
+.kb-history,
+.kb-filter,
+.evidence-line span {
+  background: #f5f3ff;
+  color: #5836ad;
+  padding: 10px 14px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.task-center > button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  margin-top: 9px;
+}
+.task-center > button:hover {
+  background: #e9deff;
+}
+.kb-filter select {
+  display: block;
+  max-width: 100%;
+}
+.kb-source {
+  color: #6541ba;
+  overflow-wrap: anywhere;
+}
+.kb-history {
+  margin: 12px 0;
+}
+.kb-history summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.kb-history > div {
+  padding: 10px 0;
+}
+.evidence-line {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.evidence-line span {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.funnel {
+  margin: 18px 0;
+  padding: clamp(14px, 2vw, 26px);
+}
+.funnel h2 {
+  font-weight: 650;
+  font-size: 18px;
+}
+.funnel p {
+  color: #65617c;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.funnel > div {
+  display: grid;
+  grid-template-columns: minmax(84px, 135px) 1fr 30px 44px;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0;
+  font-size: 13px;
+}
+.funnel progress {
+  width: 100%;
+  accent-color: #7147ed;
+  min-width: 0;
+}
+
+.funnel progress {
+  appearance: none;
+  border: 0;
+  height: 9px;
+  border-radius: 12px;
+  background: #eeeafa;
+  overflow: hidden;
+}
+.funnel progress::-webkit-progress-bar {
+  background: #eeeafa;
+}
+.funnel progress::-webkit-progress-value {
+  background: #7044ee;
+  border-radius: 12px;
+}
+.funnel progress::-moz-progress-bar {
+  background: #7044ee;
+  border-radius: 12px;
+}

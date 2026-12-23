@@ -1,0 +1,257 @@
+.au-builder,
+.au-agents {
+  color: #252339;
+  overflow-wrap: anywhere;
+}
+.au-form,
+.au-sequence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 16px;
+}
+.au-form fieldset,
+.au-form label,
+.au-form input,
+.au-form select,
+.au-form textarea,
+.au-form button {
+  min-width: 0;
+  max-width: 100%;
+}
+.au-sub,
+.au-form small,
+.au-agents small,
+.au-note,
+.au-log p {
+  color: #666478;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.au-sub {
+  margin: 8px 0;
+}
+.au-form label,
+.au-form legend {
+  font-size: 13px;
+  font-weight: 600;
+}
+.au-form :is(select, input:not([type="checkbox"]), textarea) {
+  background: white;
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #d9d7e4;
+  border-radius: 9px;
+  font-weight: 400;
+  margin-top: 6px;
+  font-size: 14px;
+  color: inherit;
+}
+.au-form input[type="checkbox"] {
+  accent-color: var(--violet);
+  height: 16px;
+  width: 16px;
+  flex-shrink: 0;
+}
+.au-form textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+.au-row,
+.au-chips,
+.au-chips label,
+.au-check,
+.au-stop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.au-row {
+  justify-content: space-between;
+}
+.au-chips {
+  margin-top: 8px;
+}
+.au-chips label {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 12px;
+  cursor: pointer;
+  flex-wrap: nowrap;
+}
+.au-chips label:has(input:checked) {
+  color: #5128c9;
+  background: #f3efff;
+  border-color: #c3b5fc;
+}
+.au-fields,
+.au-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.au-rules {
+  grid-template-columns: 124px minmax(0, 1fr);
+  margin-bottom: 11px;
+}
+.au-step {
+  position: relative;
+  margin-left: 40px;
+  background: #faf9ff;
+  border: 1px solid #e5dffa;
+  border-radius: 12px;
+  padding: 16px;
+}
+.au-dot,
+.au-symbol {
+  display: grid;
+  place-items: center;
+  background: #f0ebff;
+  color: #5b31d9;
+  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+}
+.au-dot {
+  position: absolute;
+  left: -42px;
+  top: 12px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-weight: 600;
+  background: #6c3bff;
+  color: white;
+}
+.au-step::before {
+  position: absolute;
+  content: "";
+  left: -29px;
+  top: 40px;
+  height: calc(100% - 6px);
+  border-left: 2px dashed #d4cbf9;
+}
+.au-step h3,
+.au-log h3 {
+  font-weight: 600;
+  font-size: 15px;
+}
+.au-step summary {
+  font-weight: 500;
+  font-size: 13px;
+  margin-top: 10px;
+}
+.au-step blockquote {
+  white-space: pre-wrap;
+  padding: 12px;
+  background: #fff;
+  border-radius: 8px;
+  margin-top: 8px;
+}
+.au-tools {
+  gap: 4px;
+}
+.au-tools button {
+  padding: 8px;
+  background: #fff;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.au-tools button:enabled:hover {
+  color: #552ac7;
+  border-color: #b49bf7;
+}
+.au-tools button:disabled {
+  opacity: 0.38;
+}
+.au-stop {
+  margin-left: 5px;
+  color: #605780;
+  font-size: 13px;
+}
+.au-note,
+.au-warning {
+  background: #f2efff;
+  padding: 13px 16px;
+  border-radius: 10px;
+  margin: 12px 0;
+}
+.au-warning {
+  background: #fff5df;
+  color: #834414;
+}
+.au-warning button {
+  margin-top: 10px;
+}
+.au-grid summary {
+  display: grid;
+  grid-template-columns: 36px 1fr 16px;
+  gap: 14px;
+  align-items: center;
+  list-style: none;
+}
+.au-grid details[open] summary > svg {
+  transform: rotate(180deg);
+}
+.au-grid summary small {
+  display: block;
+  margin-top: 3px;
+}
+.au-grid .au-form {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  gap: 14px;
+}
+.au-grid .primary {
+  justify-self: start;
+}
+.au-log {
+  max-height: 270px;
+  overflow: auto;
+}
+.au-log div {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.au-log small {
+  color: #5830bd;
+}
+@media (max-width: 760px) {
+  .au-grid,
+  .au-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .au-form :is(select, input:not([type="checkbox"]), textarea) {
+    font-size: 16px;
+  }
+  .au-builder,
+  .au-grid .surface {
+    padding: 15px;
+  }
+  .au-step {
+    margin-left: 29px;
+    padding: 12px;
+  }
+  .au-dot {
+    left: -31px;
+    width: 23px;
+    height: 23px;
+    font-size: 12px;
+  }
+  .au-step::before {
+    left: -20px;
+    top: 34px;
+    height: 100%;
+  }
+  .au-stop {
+    margin-left: 1px;
+  }
+  .au-step .au-row {
+    margin-bottom: 10px;
+  }
+}

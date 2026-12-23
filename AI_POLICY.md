@@ -26,7 +26,7 @@ Intent combines signal type (60 maximum), disclosed budget (15), timing (10), co
 
 Recommendations rank eligible open leads by 45% fit, 35% intent and 20% readiness, excluding negative ratings. Portfolio ranking requires a verified service match, then uses industry and shared terms. All scores and weights are hypotheses for testing.
 
-Reviewers mark synthetic portfolio and knowledge entries verified. Changing an entry clears its verification until reconfirmed. The template uses eligible work and a short verified reference when available. Reviewer edits remain plain text without factual validation. Agent simulations use fixed examples and consume local credits. There is no model, live inbox processing, automatic classification, suppression service or delivery.
+Reviewers mark synthetic portfolio and knowledge entries verified. Changing an entry clears its verification until reconfirmed. The template uses eligible work and a short verified reference when available. Reviewer edits remain plain text without factual validation. Agent simulations use fixed examples with configurable limits, refusal cases and in-memory history. A sequence can use only current approved pitches. Conditions are reviewable instructions with no delivery executor. Knowledge history and draft snapshots disappear on reset. There is no model, live inbox processing, automatic classification, suppression service or delivery.
 
 ## Evaluation
 

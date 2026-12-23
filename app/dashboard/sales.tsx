@@ -1,8 +1,7 @@
 "use client";
-
 import {
-  useRef,
   useState,
+  useRef,
   type Dispatch,
   type SetStateAction,
   type FormEvent,
@@ -13,6 +12,7 @@ import {
   CalendarPlus,
   ChevronRight,
   Clock3,
+  GripVertical,
   Plus,
   Search,
   ShieldCheck,
@@ -21,39 +21,61 @@ import {
 import {
   conversations,
   customerSeed,
-  type Customer,
+  forecast,
+  type Account,
+  type Contact,
+  type Deal,
   type Meeting,
   type TimelineEvent,
 } from "./model";
+import { opportunities } from "./opportunities";
 import "./sales.css";
 
+type Setter<T> = Dispatch<SetStateAction<T[]>>;
 type Props = {
   view: string;
-  customers: Customer[];
-  setCustomers: Dispatch<SetStateAction<Customer[]>>;
+  accounts: Account[];
+  setAccounts: Setter<Account>;
+  contacts: Contact[];
+  setContacts: Setter<Contact>;
+  deals: Deal[];
+  setDeals: Setter<Deal>;
   meetings: Meeting[];
-  setMeetings: Dispatch<SetStateAction<Meeting[]>>;
-  company: string;
-  go: (view: string, company: string) => void;
+  setMeetings: Setter<Meeting>;
   events: TimelineEvent[];
-  onEvent: (company: string, kind: TimelineEvent["kind"], text: string) => void;
+  accountId: string;
+  go: (view: string, accountId: string) => void;
+  onEvent: (
+    accountId: string,
+    kind: TimelineEvent["kind"],
+    text: string,
+  ) => void;
 };
-type Editor = {
-  company: string;
-  mode: "deal" | "meeting" | "cancel";
-  original?: Meeting;
-  suggested: string;
-};
-
+type Mode = "company" | "contact" | "deal" | "meeting" | "cancel" | "lost";
+type Editor = { mode: Mode; accountId: string; id?: string; suggested: string };
 const stages = ["Discovery", "Proposal", "Negotiation", "Won", "Lost"];
+const odds = [20, 50, 75, 100, 0];
 const rupees = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
   maximumFractionDigits: 0,
 });
-const total = (rows: Customer[]) =>
-  rupees.format(rows.reduce((sum, row) => sum + row.amount, 0));
-const minute = 60_000;
+const total = (deals: Deal[]) =>
+  rupees.format(deals.reduce((sum, d) => sum + d.amount, 0));
+const normalize = (s: string) =>
+  s.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+const clean = (fd: FormData, key: string) =>
+  String(fd.get(key) ?? "")
+    .trim()
+    .replace(/\s+/g, " ");
+const dateLabel = (day: string) =>
+  new Date(day + "T00:00:00Z").toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+const minute = 60000;
 const ist = (epoch: number) =>
   new Date(epoch + 330 * minute).toISOString().slice(0, 16);
 const timeOf = (date: string) => Date.parse(date + "+05:30");
@@ -72,147 +94,534 @@ function nextSlot(meetings: Meeting[]) {
 }
 
 export function Sales(props: Props) {
-  const { view, company, customers, go, meetings, setMeetings, setCustomers } =
-    props;
-  const [editor, setEditor] = useState<Editor | null>(null);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const {
+    accounts,
+    setAccounts,
+    contacts,
+    setContacts,
+    deals,
+    setDeals,
+    meetings,
+    setMeetings,
+    events,
+    view,
+    accountId,
+    go,
+    onEvent,
+  } = props;
+  const [editor, setEditor] = useState<Editor | null>(null),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState("");
+  const [query, search] = useState(""),
+    [picked, pick] = useState("");
+  const [drag, dragging] = useState(""),
+    [over, hover] = useState(-1);
   const dialog = useRef<HTMLDialogElement>(null);
   const controls = useRef(new Map<string, HTMLSelectElement>());
-  const editable = customers.filter((c) => !c.optOut);
-  const options =
-    editor?.mode === "deal" ? editable.filter((c) => c.stage === -1) : editable;
-  const active = customers.find((c) => c.company === company);
-  const ordered = meetings.slice().sort((a, b) => a.date.localeCompare(b.date));
-  const selected = active && !active.optOut ? active : editable[0];
-  function open(mode: Editor["mode"], account?: Customer, original?: Meeting) {
-    if (account?.optOut || !account) return;
+  const companyFor = (id?: string) => accounts.find((a) => a.id === id);
+  const eligible = accounts.filter((a) => !a.optOut);
+  const preferred = eligible.find((a) => a.id === accountId) ?? eligible[0];
+  const current = companyFor(editor?.accountId);
+  const person = contacts.find((c) => c.id === editor?.id);
+  const deal = deals.find((d) => d.id === editor?.id);
+  const meeting = meetings.find((m) => m.id === editor?.id);
+  const mode = editor?.mode;
+  const list = meetings.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const pipeline = deals.filter((d) => d.stage < 3);
+  const companies = view === "Companies";
+  const directory = companies
+    ? accounts.map((a) => ({
+        id: a.id,
+        account: a,
+        contact: undefined as Contact | undefined,
+      }))
+    : contacts.flatMap((c) => {
+        const account = companyFor(c.accountId);
+        return account ? [{ id: c.id, account, contact: c }] : [];
+      });
+  const filtered = directory.filter(({ account: a, contact: c }) =>
+    normalize(
+      [
+        a.company,
+        a.industry,
+        c?.name,
+        c?.role,
+        companies
+          ? contacts
+              .filter((c) => c.accountId === a.id)
+              .map((c) => c.name)
+              .join(" ")
+          : "",
+        deals
+          .filter((d) => d.accountId === a.id)
+          .map((d) => d.project)
+          .join(" "),
+      ].join(" "),
+    ).includes(normalize(query)),
+  );
+  const selected =
+    filtered.find((row) => row.id === picked) ??
+    filtered.find((row) => row.account.id === accountId) ??
+    filtered[0];
+  const a = selected?.account,
+    c = selected?.contact;
+  const people = contacts.filter((p) => p.accountId === a?.id),
+    related = deals.filter((d) => d.accountId === a?.id),
+    slots = list.filter((m) => m.accountId === a?.id);
+  const blocked = !!(a?.optOut || c?.optOut);
+  const duplicateName = (name: string, x: string) =>
+    normalize(name) === normalize(x);
+  function open(mode: Mode, account?: Account, id?: string) {
+    if (mode !== "company" && (!account || account.optOut)) return;
     setError("");
+    setNotice("");
     setEditor({
       mode,
-      company: account.company,
-      original,
-      suggested: original?.date ?? nextSlot(meetings),
+      accountId: account?.id ?? "",
+      id,
+      suggested: nextSlot(meetings),
     });
     dialog.current?.showModal();
+    requestAnimationFrame(() =>
+      dialog.current
+        ?.querySelector<HTMLInputElement>('input:not([type="hidden"])')
+        ?.focus(),
+    );
   }
-  function change(customer: Customer, stage: number, amount = customer.amount) {
-    if (customer.optOut || !stages[stage] || customer.stage === stage) return;
-    setCustomers((rows) =>
-      rows.map((row) =>
-        row.company === customer.company ? { ...row, stage, amount } : row,
+  function move(d: Deal, stage: number, reason = "") {
+    const account = companyFor(d.accountId);
+    if (!account || account.optOut || !stages[stage] || stage === d.stage)
+      return;
+    if (stage === 4 && !reason) {
+      open("lost", account, d.id);
+      return;
+    }
+    setDeals((old) =>
+      old.map((x) =>
+        x.id === d.id
+          ? { ...x, stage, probability: odds[stage], lostReason: reason }
+          : x,
       ),
     );
-    props.onEvent(
-      customer.company,
+    onEvent(
+      account.id,
       "Deal",
-      customer.stage < 0
-        ? "Deal created · " + stages[stage] + " · " + rupees.format(amount)
-        : "Deal moved from " + stages[customer.stage] + " to " + stages[stage],
+      "Deal moved from " +
+        stages[d.stage] +
+        " to " +
+        stages[stage] +
+        (reason ? " · " + reason : ""),
     );
-    if (view === "Deals")
-      requestAnimationFrame(() =>
-        controls.current.get(customer.company)?.focus(),
-      );
-    setNotice(customer.company + " moved to " + stages[stage] + ".");
+    setNotice(d.project + " moved to " + stages[stage] + ".");
+    requestAnimationFrame(() => controls.current.get(d.id)?.focus());
   }
-  function submit(event: FormEvent<HTMLFormElement>, now: number) {
-    event.preventDefault();
+  function submit(e: FormEvent<HTMLFormElement>, now: number) {
+    e.preventDefault();
     if (!editor) return;
-    const fields = new FormData(event.currentTarget);
-    const target = options.find((c) => c.company === fields.get("company"));
-    const original = editor.original;
-    if (
-      !target ||
-      (original &&
-        (target.company !== original.company || !meetings.includes(original)))
-    )
-      return setError(
-        "This record is unavailable. Close the form and try again.",
-      );
-    if (editor.mode === "deal") {
-      const value = Number(fields.get("amount"));
-      if (!Number.isSafeInteger(value) || value < 1 || value > 999999999)
-        return setError("Enter a positive deal amount up to ₹99,99,99,999.");
-      change(target, 0, value);
-    } else if (editor.mode === "cancel") {
-      if (!original) return;
-      setMeetings((rows) => rows.filter((m) => m !== original));
-      props.onEvent(
-        target.company,
-        "Meeting",
-        "Meeting cancelled · " + displayDate(original.date),
-      );
-      setNotice("Meeting removed from the demo. Nobody was contacted.");
-    } else {
-      const date = String(fields.get("date"));
-      const start = timeOf(date);
-      if (!Number.isFinite(start) || start <= now)
-        return setError("Choose a future time in IST.");
+    const data = new FormData(e.currentTarget);
+    const id = editor.id ?? crypto.randomUUID();
+    if (mode === "company") {
+      const name = clean(data, "company"),
+        industry = clean(data, "industry");
+      if (!name || !industry)
+        return setError("Enter a company name and industry.");
+      if (editor.id && (!current || current.id !== id || current.optOut))
+        return setError("Company unavailable.");
       if (
-        meetings.some(
-          (m) =>
-            m !== original && Math.abs(timeOf(m.date) - start) < 30 * minute,
+        accounts.some((x) => x.id !== id && duplicateName(name, x.company)) ||
+        opportunities.some(
+          (o) => o.sourceId !== id && duplicateName(name, o.company),
+        ) ||
+        customerSeed.some(
+          (seed) => seed.company !== id && duplicateName(seed.company, name),
         )
       )
         return setError(
-          "That 30-minute slot overlaps another meeting. Choose another time.",
+          "Company already exists in the workspace or lead directory.",
         );
-      const record = {
-        company: target.company,
-        date,
-        notes: String(fields.get("notes") ?? "")
-          .trim()
-          .slice(0, 500),
+      const account: Account = {
+        ...current,
+        id,
+        company: name,
+        industry,
+        optOut: false,
       };
-      setMeetings((rows) =>
-        original
-          ? rows.map((m) => (m === original ? record : m))
-          : [...rows, record],
+      setAccounts((old) =>
+        current
+          ? old.map((x) => (x.id === id ? account : x))
+          : [...old, account],
       );
-      props.onEvent(
-        target.company,
-        "Meeting",
-        (original ? "Meeting updated · " : "Meeting scheduled · ") +
-          displayDate(date),
-      );
-      setNotice("Meeting saved in the demo. No invitation sent.");
+      onEvent(id, "Company", current ? "Company updated" : "Company created");
+      search("");
+      pick(id);
+      setNotice("Company saved.");
+    } else {
+      if (!current || current.optOut)
+        return setError("This account is unavailable.");
+      const key = current.id;
+      if (mode === "contact") {
+        const name = clean(data, "name"),
+          role = clean(data, "role");
+        if (!name || !role) return setError("Enter a contact name and role.");
+        if (editor.id && (!person || person.optOut || person.accountId !== key))
+          return setError("Contact unavailable.");
+        if (
+          contacts.some(
+            (p) =>
+              p.accountId === key && p.id !== id && duplicateName(name, p.name),
+          )
+        )
+          return setError("That contact already exists at this company.");
+        const entry: Contact = {
+          id,
+          accountId: key,
+          name,
+          role,
+          optOut: false,
+        };
+        setContacts((old) =>
+          person ? old.map((x) => (x.id === id ? entry : x)) : [...old, entry],
+        );
+        onEvent(key, "Contact", person ? "Contact updated" : "Contact created");
+        search("");
+        pick(companies ? key : id);
+        setNotice("Contact saved.");
+      } else if (mode === "deal") {
+        const amount = Number(data.get("amount")),
+          project = clean(data, "project"),
+          closeDate = clean(data, "closeDate");
+        const probability =
+          deal && deal.stage >= 3
+            ? odds[deal.stage]
+            : Number(data.get("probability"));
+        if (
+          !project ||
+          !Number.isSafeInteger(amount) ||
+          amount < 1 ||
+          amount > 999999999 ||
+          !Number.isInteger(probability) ||
+          probability < 0 ||
+          probability > 100
+        )
+          return setError(
+            "Check the deal name, positive amount and probability.",
+          );
+        if (editor.id && (!deal || deal.accountId !== key))
+          return setError("Deal unavailable.");
+        if (
+          deals.some(
+            (d) =>
+              d.accountId === key &&
+              d.id !== id &&
+              duplicateName(d.project, project),
+          )
+        )
+          return setError("Choose another deal name for this company.");
+        const entry: Deal = {
+          id,
+          accountId: key,
+          project,
+          amount,
+          probability,
+          stage: deal?.stage ?? 0,
+          closeDate,
+          lostReason: deal?.lostReason ?? "",
+        };
+        setDeals((old) =>
+          deal ? old.map((x) => (x.id === id ? entry : x)) : [...old, entry],
+        );
+        onEvent(
+          key,
+          "Deal",
+          (deal ? "Deal updated" : "Deal created") +
+            " · " +
+            stages[entry.stage] +
+            " · " +
+            rupees.format(amount),
+        );
+        setNotice("Deal saved.");
+      } else if (mode === "lost") {
+        if (!deal || deal.accountId !== key || !clean(data, "loss"))
+          return setError("Select a reason.");
+        move(deal, 4, clean(data, "loss"));
+      } else {
+        if (editor.id && (!meeting || meeting.accountId !== key))
+          return setError("Meeting unavailable.");
+        if (mode === "cancel") {
+          if (!meeting) return;
+          setMeetings((old) => old.filter((x) => x.id !== id));
+          onEvent(
+            key,
+            "Meeting",
+            "Meeting cancelled · " + displayDate(meeting.date),
+          );
+          setNotice("Meeting removed from the demo. Nobody was contacted.");
+        } else {
+          const date = clean(data, "date"),
+            start = timeOf(date);
+          if (!Number.isFinite(start) || start <= now)
+            return setError("Choose a future time in IST.");
+          if (
+            meetings.some(
+              (m) =>
+                m.id !== id && Math.abs(timeOf(m.date) - start) < 30 * minute,
+            )
+          )
+            return setError(
+              "That 30-minute slot overlaps another meeting. Choose another time.",
+            );
+          const entry: Meeting = {
+            id,
+            accountId: key,
+            date,
+            notes: String(data.get("notes") ?? "")
+              .trim()
+              .slice(0, 500),
+          };
+          setMeetings((old) =>
+            meeting
+              ? old.map((x) => (x.id === id ? entry : x))
+              : [...old, entry],
+          );
+          onEvent(
+            key,
+            "Meeting",
+            (meeting ? "Meeting updated · " : "Meeting scheduled · ") +
+              displayDate(date),
+          );
+          setNotice("Meeting saved in the demo. No invitation sent.");
+        }
+      }
     }
     dialog.current?.close();
   }
-  const deals = customers.filter((c) => c.stage >= 0);
-  const pipeline = deals.filter((c) => c.stage < 3);
-  const available = editable.filter((c) => c.stage === -1);
+  const addTitle =
+    mode === "cancel"
+      ? "Cancel meeting?"
+      : mode === "lost"
+        ? "Mark deal lost"
+        : mode === "meeting" && !meeting
+          ? "Schedule meeting"
+          : (editor?.id ? "Edit " : "Add ") + mode;
+  const suggested = current && !deals.some((d) => d.accountId === current.id);
   return (
     <div className="sales-demo">
-      {view === "Contacts" || view === "Companies" ? (
-        <Directory key={view} {...props} meetings={ordered} open={open} />
-      ) : view === "Deals" ? (
+      {(companies || view === "Contacts") && (
         <>
           <div className="sales-head">
-            <span>
-              <b>{total(pipeline)}</b> · {pipeline.length} open deals
+            <span role="status">
+              {filtered.length} of {directory.length} {view.toLowerCase()}
             </span>
-            {available.length > 0 && (
-              <button
-                className="primary"
-                onClick={() =>
-                  open(
-                    "deal",
-                    available.find((c) => c.company === company) ??
-                      available[0],
-                  )
-                }
-              >
-                <Plus size={16} /> Add deal
+            <label className="sales-search">
+              <Search size={16} />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+                aria-label={"Search " + view.toLowerCase()}
+                placeholder={"Search " + view.toLowerCase()}
+              />
+            </label>
+            {companies ? (
+              <button className="primary" onClick={() => open("company")}>
+                <Plus size={16} />
+                Add company
               </button>
+            ) : (
+              !blocked && (
+                <button
+                  className="primary"
+                  onClick={() => open("contact", a ?? preferred)}
+                >
+                  <Plus size={16} />
+                  Add contact
+                </button>
+              )
             )}
           </div>
+          {!a ? (
+            <p className="surface">
+              No matches. Try another company, contact or project.
+            </p>
+          ) : (
+            <div className="sales-directory">
+              <div className="sales-list surface">
+                {filtered.map((row) => (
+                  <button
+                    key={row.id}
+                    aria-pressed={row.id === selected.id}
+                    onClick={() => {
+                      pick(row.id);
+                      setNotice("");
+                    }}
+                  >
+                    <span className="initial">
+                      {companies ? (
+                        <Building2 size={17} />
+                      ) : (
+                        row.contact?.name.charAt(0)
+                      )}
+                    </span>
+                    <span>
+                      <b>{row.contact?.name ?? row.account.company}</b>
+                      <small>
+                        {companies ? row.account.industry : row.account.company}
+                      </small>
+                    </span>
+                    <ChevronRight size={16} />
+                  </button>
+                ))}
+              </div>
+              <section className="surface sales-detail">
+                <div className="sales-head">
+                  <span className="sales-tag">
+                    {blocked ? "Opted out" : related.length + " deals"}
+                  </span>
+                  {!blocked && (
+                    <button
+                      className="sales-link"
+                      onClick={() =>
+                        c ? open("contact", a, c.id) : open("company", a, a.id)
+                      }
+                    >
+                      {companies ? "Edit company" : "Edit contact"}
+                    </button>
+                  )}
+                </div>
+                <h2>{c?.name ?? a.company}</h2>
+                <p>{c ? c.role + " · " + a.company : a.industry}</p>
+                <dl>
+                  {companies && (
+                    <>
+                      <dt>Contacts</dt>
+                      <dd>
+                        {people.length
+                          ? people.map((p) => (
+                              <div key={p.id}>
+                                {p.name} · {p.role}
+                              </div>
+                            ))
+                          : "No contacts yet"}
+                      </dd>
+                    </>
+                  )}
+                  <dt>Deals</dt>
+                  <dd>
+                    {related.length
+                      ? related.map((d) => (
+                          <div key={d.id}>
+                            {d.project} · {rupees.format(d.amount)} ·{" "}
+                            {stages[d.stage]}
+                          </div>
+                        ))
+                      : "No deals yet"}
+                  </dd>
+                  <dt>Meetings</dt>
+                  <dd>
+                    {slots.length
+                      ? slots.map((m) => (
+                          <div key={m.id}>{displayDate(m.date)}</div>
+                        ))
+                      : "None scheduled"}
+                  </dd>
+                </dl>
+                {blocked && (
+                  <p className="sales-blocked">
+                    This contact opted out. New deals and meetings are blocked.
+                  </p>
+                )}
+                <div className="sales-actions">
+                  {(!companies || people.length > 0) && (
+                    <button
+                      onClick={() =>
+                        go(companies ? "Contacts" : "Companies", a.id)
+                      }
+                    >
+                      {companies ? "Open contact" : "Open company"}
+                    </button>
+                  )}
+                  {companies && !blocked && (
+                    <button onClick={() => open("contact", a)}>
+                      Add contact
+                    </button>
+                  )}
+                  {related.length > 0 && (
+                    <button onClick={() => go("Deals", a.id)}>
+                      {related.length === 1 ? "Open deal" : "Open deals"}
+                    </button>
+                  )}
+                  {!blocked && (
+                    <button onClick={() => open("deal", a)}>Add deal</button>
+                  )}
+                  {slots.length > 0 && (
+                    <button onClick={() => go("Meetings", a.id)}>
+                      View meetings
+                    </button>
+                  )}
+                  {!blocked && (
+                    <button
+                      className="primary"
+                      onClick={() => open("meeting", a)}
+                    >
+                      <CalendarPlus size={16} />
+                      Schedule meeting
+                    </button>
+                  )}
+                </div>
+                <Timeline key={a.id} accountId={a.id} events={events} />
+              </section>
+            </div>
+          )}
+        </>
+      )}
+      {view === "Deals" && (
+        <>
+          <div className="surface sales-head sales-kpis">
+            <span>
+              Open pipeline<b>{total(pipeline)}</b>
+            </span>
+            <span>
+              Weighted forecast<b>{rupees.format(forecast(pipeline))}</b>
+            </span>
+            <span>
+              Won<b>{total(deals.filter((d) => d.stage === 3))}</b>
+            </span>
+            <button
+              className="primary"
+              disabled={!preferred}
+              onClick={() => open("deal", preferred)}
+            >
+              <Plus size={16} />
+              Add deal
+            </button>
+          </div>
+          <p>
+            Forecast sums open deal values weighted by win probability. Drag a
+            card or select a stage. Moving a deal applies the stage’s default
+            probability.
+          </p>
           <div className="sales-board">
             {stages.map((stage, i) => {
-              const rows = deals.filter((c) => c.stage === i);
+              const rows = deals.filter((d) => d.stage === i);
               return (
-                <section key={stage}>
+                <section
+                  key={stage}
+                  aria-label={stage + " stage"}
+                  className={over === i ? "sales-over" : ""}
+                  onDragOver={(e) => {
+                    if (drag) {
+                      e.preventDefault();
+                      hover(i);
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const d = deals.find((x) => x.id === drag);
+                    if (d) move(d, i);
+                    hover(-1);
+                    dragging("");
+                  }}
+                >
                   <div className="sales-head">
                     <h2>
                       {stage} <small>{rows.length}</small>
@@ -220,59 +629,103 @@ export function Sales(props: Props) {
                     <strong>{total(rows)}</strong>
                   </div>
                   {!rows.length && <p>No deals in this stage.</p>}
-                  {rows.map((c) => (
-                    <article
-                      key={c.company}
-                      className={c === active ? "sales-selected" : ""}
-                    >
-                      <button
-                        className="sales-link"
-                        onClick={() => go("Companies", c.company)}
-                      >
-                        {c.company}
-                        <ArrowUpRight size={15} />
-                      </button>
-                      <p>{c.project}</p>
-                      <b className="sales-value">{rupees.format(c.amount)}</b>
-                      <select
-                        ref={(node) => {
-                          if (node) controls.current.set(c.company, node);
-                          else controls.current.delete(c.company);
-                        }}
-                        aria-label={c.company + " stage"}
-                        value={c.stage}
-                        disabled={c.optOut}
-                        onChange={(event) =>
-                          change(c, Number(event.target.value))
+                  {rows.map((d) => {
+                    const account = companyFor(d.accountId);
+                    if (!account) return null;
+                    const single =
+                      deals.filter((x) => x.accountId === account.id).length ===
+                      1;
+                    return (
+                      <article
+                        key={d.id}
+                        className={
+                          account.id === accountId ? "sales-selected" : ""
                         }
+                        aria-label={d.project}
+                        draggable={!account.optOut}
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData(
+                            "application/x-nudgelark-deal",
+                            d.id,
+                          );
+                          dragging(d.id);
+                        }}
+                        onDragEnd={() => {
+                          hover(-1);
+                          dragging("");
+                        }}
                       >
-                        {stages.map((name, j) => (
-                          <option key={name} value={j}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
-                    </article>
-                  ))}
+                        <div className="sales-head">
+                          <button
+                            className="sales-link"
+                            onClick={() => go("Companies", account.id)}
+                          >
+                            {account.company}
+                            <ArrowUpRight size={14} />
+                          </button>
+                          <GripVertical size={16} aria-hidden />
+                        </div>
+                        <p>{d.project}</p>
+                        <b className="sales-value">{rupees.format(d.amount)}</b>
+                        <div className="sales-head">
+                          <small>{d.probability}% win probability</small>
+                          {!account.optOut && (
+                            <button
+                              className="sales-link"
+                              aria-label={"Edit deal " + d.project}
+                              onClick={() => open("deal", account, d.id)}
+                            >
+                              Edit
+                            </button>
+                          )}
+                        </div>
+                        {d.lostReason && <p>Lost · {d.lostReason}</p>}
+                        {d.closeDate && <p>Close · {dateLabel(d.closeDate)}</p>}
+                        <select
+                          ref={(node) => {
+                            if (node) controls.current.set(d.id, node);
+                            else controls.current.delete(d.id);
+                          }}
+                          aria-label={
+                            (single
+                              ? account.company
+                              : account.company + " " + d.project) + " stage"
+                          }
+                          value={d.stage}
+                          disabled={account.optOut}
+                          onChange={(e) => move(d, Number(e.target.value))}
+                        >
+                          {stages.map((s, j) => (
+                            <option key={s} value={j}>
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+                      </article>
+                    );
+                  })}
                 </section>
               );
             })}
           </div>
         </>
-      ) : view === "Meetings" ? (
+      )}
+      {view === "Meetings" && (
         <>
           <div className="sales-head">
             <span>{meetings.length} scheduled · India Standard Time</span>
             <button
               className="primary"
-              disabled={!selected}
-              onClick={() => open("meeting", selected)}
+              disabled={!preferred}
+              onClick={() => open("meeting", preferred)}
             >
-              <CalendarPlus size={16} /> Schedule meeting
+              <CalendarPlus size={16} />
+              Schedule meeting
             </button>
           </div>
           <div className="surface">
-            {!ordered.length && (
+            {!list.length && (
               <div className="sales-empty">
                 <CalendarPlus size={32} />
                 <h2>Your calendar is open</h2>
@@ -282,45 +735,44 @@ export function Sales(props: Props) {
                 </p>
               </div>
             )}
-            {ordered.map((m) => {
-              const row = customers.find((c) => c.company === m.company);
+            {list.map((m) => {
+              const account = companyFor(m.accountId);
               return (
-                <article className="sales-meeting" key={m.date}>
-                  <div>
+                account && (
+                  <article className="sales-meeting" key={m.id}>
                     <button
                       className="sales-link"
-                      onClick={() => go("Companies", m.company)}
+                      onClick={() => go("Companies", account.id)}
                     >
-                      {m.company}
+                      {account.company}
                       <ArrowUpRight size={15} />
                     </button>
-                    <p>{row?.name}</p>
-                  </div>
-                  <div>
-                    <b className="flex items-center gap-2">
-                      <Clock3 size={15} />
-                      {displayDate(m.date)}
-                    </b>
-                    <p className="whitespace-pre-wrap">
-                      {m.notes || "No notes yet."}
-                    </p>
-                  </div>
-                  {row && !row.optOut && (
-                    <div className="sales-actions">
-                      <button onClick={() => open("meeting", row, m)}>
-                        Edit meeting
-                      </button>
-                      <button onClick={() => open("cancel", row, m)}>
-                        Cancel meeting
-                      </button>
+                    <div>
+                      <b className="flex items-center gap-2">
+                        <Clock3 size={15} />
+                        {displayDate(m.date)}
+                      </b>
+                      <p className="whitespace-pre-wrap">
+                        {m.notes || "No notes yet."}
+                      </p>
                     </div>
-                  )}
-                </article>
+                    {!account.optOut && (
+                      <div className="sales-actions">
+                        <button onClick={() => open("meeting", account, m.id)}>
+                          Edit meeting
+                        </button>
+                        <button onClick={() => open("cancel", account, m.id)}>
+                          Cancel meeting
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                )
               );
             })}
           </div>
         </>
-      ) : null}
+      )}
       <p className="sales-feedback" role="status">
         {notice}
       </p>
@@ -335,15 +787,7 @@ export function Sales(props: Props) {
             autoComplete="off"
           >
             <div className="sales-head">
-              <h2 id="sales-title">
-                {editor.mode === "deal"
-                  ? "Add deal"
-                  : editor.mode === "cancel"
-                    ? "Cancel meeting?"
-                    : editor.original
-                      ? "Edit meeting"
-                      : "Schedule meeting"}
-              </h2>
+              <h2 id="sales-title">{addTitle}</h2>
               <button
                 type="button"
                 aria-label="Close form"
@@ -352,77 +796,167 @@ export function Sales(props: Props) {
                 <X size={18} />
               </button>
             </div>
-            {editor.original ? (
+            {mode === "company" ? (
               <>
-                <input type="hidden" name="company" value={editor.company} />
-                <b>
-                  {editor.company} · {displayDate(editor.original.date)}
-                </b>
+                <label>
+                  Company name
+                  <input
+                    name="company"
+                    maxLength={70}
+                    required
+                    defaultValue={current?.company}
+                  />
+                </label>
+                <label>
+                  Industry
+                  <input
+                    name="industry"
+                    maxLength={60}
+                    required
+                    defaultValue={current?.industry}
+                  />
+                </label>
               </>
+            ) : editor.id ? (
+              <b>{current?.company}</b>
             ) : (
               <label>
                 Company
                 <select
-                  name="company"
-                  value={editor.company}
-                  onChange={(event) => {
-                    setEditor({ ...editor, company: event.target.value });
+                  name="companyId"
+                  value={editor.accountId}
+                  required
+                  onChange={(e) => {
+                    setEditor({ ...editor, accountId: e.target.value });
                     setError("");
                   }}
-                  required
                 >
-                  {options.map((c) => (
-                    <option key={c.company} value={c.company}>
-                      {c.company} · {c.name}
+                  {eligible.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.company}
                     </option>
                   ))}
                 </select>
               </label>
             )}
-            {editor.mode === "deal" ? (
+            {mode === "contact" && (
+              <>
+                <label>
+                  Contact name
+                  <input
+                    name="name"
+                    required
+                    maxLength={64}
+                    defaultValue={person?.name}
+                  />
+                </label>
+                <label>
+                  Role
+                  <input
+                    name="role"
+                    maxLength={60}
+                    required
+                    defaultValue={person?.role}
+                  />
+                </label>
+              </>
+            )}
+            {mode === "deal" && (
+              <div className="sales-deal-fields" key={editor.accountId}>
+                <label>
+                  Deal name
+                  <input
+                    name="project"
+                    maxLength={96}
+                    required
+                    defaultValue={
+                      deal?.project ?? (suggested ? current?.project : "")
+                    }
+                  />
+                </label>
+                <label>
+                  Estimated value (₹)
+                  <input
+                    type="number"
+                    name="amount"
+                    min="1"
+                    max="999999999"
+                    required
+                    defaultValue={
+                      deal?.amount ?? (suggested ? current?.amount || "" : "")
+                    }
+                  />
+                </label>
+                <label>
+                  Win probability (%)
+                  <input
+                    type="number"
+                    name="probability"
+                    min="0"
+                    max="100"
+                    disabled={!!deal && deal.stage >= 3}
+                    required
+                    defaultValue={deal?.probability ?? odds[0]}
+                  />
+                </label>
+                <label>
+                  Expected close
+                  <input
+                    type="date"
+                    max="9999-12-31"
+                    name="closeDate"
+                    defaultValue={deal?.closeDate}
+                  />
+                </label>
+              </div>
+            )}
+            {mode === "lost" && (
               <label>
-                Estimated value (₹)
-                <input
-                  key={editor.company}
-                  type="number"
-                  name="amount"
-                  min={1}
-                  max={999999999}
-                  step={1}
-                  required
-                  defaultValue={
-                    customers.find((c) => c.company === editor.company)
-                      ?.amount || ""
-                  }
-                />
+                Lost reason
+                <select name="loss" required defaultValue="">
+                  <option value="" disabled>
+                    Choose a reason
+                  </option>
+                  {[
+                    "Budget",
+                    "Timing",
+                    "Competitor",
+                    "No decision",
+                    "Other",
+                  ].map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
               </label>
-            ) : editor.mode === "meeting" ? (
+            )}
+            {mode === "meeting" && (
               <>
                 <label>
                   Meeting time (IST)
                   <input
                     name="date"
                     type="datetime-local"
+                    max="9999-12-31T23:59"
                     required
-                    defaultValue={editor.suggested}
+                    defaultValue={meeting?.date ?? editor.suggested}
                   />
                 </label>
                 <label>
                   Meeting notes
                   <textarea
                     name="notes"
-                    placeholder="What should we discuss?"
                     spellCheck={false}
                     rows={3}
                     maxLength={500}
-                    defaultValue={editor.original?.notes}
+                    defaultValue={meeting?.notes}
                   />
                 </label>
               </>
-            ) : null}
+            )}
+            {mode === "cancel" && meeting && <p>{displayDate(meeting.date)}</p>}
             <p className="flex items-center gap-2">
               <ShieldCheck size={17} />
-              Demo only. Nothing is sent.
+              Fictional records only. Nothing is sent.
             </p>
             {error && <p role="alert">{error}</p>}
             <div className="sales-actions">
@@ -430,11 +964,11 @@ export function Sales(props: Props) {
                 Go back
               </button>
               <button className="primary" type="submit">
-                {editor.mode === "deal"
-                  ? "Save deal"
-                  : editor.mode === "cancel"
-                    ? "Confirm cancellation"
-                    : "Save meeting"}
+                {mode === "cancel"
+                  ? "Confirm cancellation"
+                  : mode === "lost"
+                    ? "Confirm loss"
+                    : "Save " + mode}
               </button>
             </div>
           </form>
@@ -443,154 +977,6 @@ export function Sales(props: Props) {
     </div>
   );
 }
-
-function Directory({
-  view,
-  customers,
-  company,
-  events,
-  go,
-  meetings,
-  open,
-}: Props & { open: (mode: Editor["mode"], account: Customer) => void }) {
-  const [query, setQuery] = useState("");
-  const companies = view === "Companies";
-  const matches = customers.filter((c) =>
-    [c.company, c.name, c.project, c.industry]
-      .join(" ")
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
-  const selected = matches.find((c) => c.company === company) ?? matches[0];
-  const slots = meetings.filter((m) => m.company === selected?.company);
-  return (
-    <>
-      <div className="sales-head">
-        <span role="status">
-          {matches.length} of {customers.length} {view.toLowerCase()}
-        </span>
-        <label className="sales-search">
-          <Search size={16} />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label={"Search " + view.toLowerCase()}
-            placeholder={"Search " + view.toLowerCase()}
-          />
-        </label>
-      </div>
-      {!selected ? (
-        <p className="surface">
-          No matches. Try another company, contact or project.
-        </p>
-      ) : (
-        <div className="sales-directory">
-          <div className="sales-list surface">
-            {matches.map((c) => (
-              <button
-                key={c.company}
-                aria-pressed={selected === c}
-                onClick={() => go(view, c.company)}
-              >
-                <span className="initial">
-                  {companies ? <Building2 size={17} /> : c.name.charAt(0)}
-                </span>
-                <span>
-                  <b>{companies ? c.company : c.name}</b>
-                  <small>{companies ? c.industry : c.company}</small>
-                </span>
-                <ChevronRight size={16} />
-              </button>
-            ))}
-          </div>
-          <section className="surface sales-detail">
-            <span className="sales-tag">
-              {selected.optOut
-                ? "Opted out"
-                : selected.stage === -1
-                  ? "Prospect"
-                  : stages[selected.stage]}
-            </span>
-            <h2>{companies ? selected.company : selected.name}</h2>
-            <p>
-              {companies
-                ? "Contact · " + selected.name
-                : "Company · " + selected.company}
-            </p>
-            <dl>
-              <dt>Industry</dt>
-              <dd>{selected.industry}</dd>
-              <dt>Project</dt>
-              <dd>{selected.project}</dd>
-              <dt>Deal</dt>
-              <dd>
-                {selected.stage === -1
-                  ? "No deal"
-                  : rupees.format(selected.amount) +
-                    " · " +
-                    stages[selected.stage]}
-              </dd>
-              <dt>Meetings</dt>
-              <dd>
-                {slots.length
-                  ? slots.map((m) => (
-                      <div key={m.date}>{displayDate(m.date)}</div>
-                    ))
-                  : "None scheduled"}
-              </dd>
-            </dl>
-            {selected.optOut && (
-              <p className="sales-blocked">
-                This contact opted out. New deals and meetings are blocked.
-              </p>
-            )}
-            <div className="sales-actions">
-              <button
-                onClick={() =>
-                  go(companies ? "Contacts" : "Companies", selected.company)
-                }
-              >
-                {companies ? "Open contact" : "Open company"}
-              </button>
-              {selected.stage !== -1 ? (
-                <button onClick={() => go("Deals", selected.company)}>
-                  Open deal
-                </button>
-              ) : (
-                !selected.optOut && (
-                  <button onClick={() => open("deal", selected)}>
-                    Add deal
-                  </button>
-                )
-              )}
-              {!!slots.length && (
-                <button onClick={() => go("Meetings", selected.company)}>
-                  View meetings
-                </button>
-              )}
-              {!selected.optOut && (
-                <button
-                  className="primary"
-                  onClick={() => open("meeting", selected)}
-                >
-                  <CalendarPlus size={16} />
-                  Schedule meeting
-                </button>
-              )}
-            </div>
-            <Timeline
-              key={selected.company}
-              company={selected.company}
-              events={events}
-            />
-          </section>
-        </div>
-      )}
-    </>
-  );
-}
-
 const eventTime = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
   dateStyle: "medium",
@@ -627,18 +1013,18 @@ function baseline(company: string): TimelineRow[] {
   return rows;
 }
 
-function Timeline({ company, events }: Pick<Props, "company" | "events">) {
+function Timeline({ accountId, events }: Pick<Props, "accountId" | "events">) {
   const [kind, filter] = useState("");
   const [oldest, reverse] = useState(false);
   const entries: TimelineRow[] = events
-    .filter((event) => event.company === company)
+    .filter((event) => event.accountId === accountId)
     .sort((a, b) => b.at - a.at)
     .map((event) => ({
       kind: event.kind,
       text: event.text,
       when: eventTime.format(event.at) + " IST · This session",
     }));
-  entries.push(...baseline(company));
+  entries.push(...baseline(accountId));
   const matching = entries.filter((entry) => !kind || kind === entry.kind);
   if (oldest) matching.reverse();
   return (
@@ -657,6 +1043,8 @@ function Timeline({ company, events }: Pick<Props, "company" | "events">) {
         >
           <option value="">All activity</option>
           {[
+            "Company",
+            "Contact",
             "Signal",
             "Feedback",
             "Pitch",

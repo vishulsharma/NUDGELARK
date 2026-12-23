@@ -339,3 +339,66 @@
     padding: 18px;
   }
 }
+.sales-kpis > span {
+  font-size: 12px;
+}
+.sales-kpis > span > b {
+  display: block;
+  font-size: 20px;
+  letter-spacing: -0.4px;
+}
+.sales-kpis > span:nth-child(2) > b {
+  color: #6033ce;
+}
+.sales-board section {
+  min-height: 145px;
+}
+.sales-board section.sales-over {
+  background: #e7deff;
+  outline: 2px dashed var(--violet);
+  outline-offset: -3px;
+}
+.sales-board article[draggable="true"] {
+  cursor: grab;
+}
+.sales-board article[draggable="true"]:active {
+  cursor: grabbing;
+}
+.sales-board article select {
+  margin-top: 12px;
+}
+.sales-board article .sales-link {
+  font-size: 13px;
+}
+.sales-board article .sales-head > svg {
+  color: var(--muted);
+}
+.sales-demo .sales-deal-fields {
+  display: grid;
+  gap: 14px;
+}
+.sales-demo dialog {
+  max-height: 90dvh;
+  overflow: auto;
+}
+.sales-demo .sales-link {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.sales-demo .sales-link svg {
+  flex-shrink: 0;
+}
+.sales-demo .sales-detail dd {
+  min-width: 0;
+}
+.sales-demo .sales-detail dd > div + div {
+  margin-top: 6px;
+}
+.sales-demo .sales-list button:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 760px) {
+  .sales-demo .sales-kpis > span {
+    min-width: 40%;
+  }
+}

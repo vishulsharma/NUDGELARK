@@ -11,6 +11,7 @@ import {
 import type { Profile, Sample, Fact, LeadState } from "./model";
 import { assess, opportunities, type Opportunity } from "./opportunities";
 import "./discovery.css";
+import { reference, pitchEvidence } from "./dependencies";
 
 type Props = {
   feedback: (i: number) => React.ReactNode;
@@ -326,15 +327,9 @@ function Detail({
   const locked = !!item.decision && item.decision !== "Returned";
   const current = options.find((s) => s.name === item.sample) ?? options[0];
   const custom = item.sample !== "" && item.sample === current?.name;
-  const references = facts.filter(
-    (f) => f.verified && f.body.trim() && f.body.length < 220,
-  );
-  const fact =
-    references.find((f) =>
-      (f.title + " " + f.body)
-        .toLowerCase()
-        .includes(lead.service.toLowerCase()),
-    ) ?? references.find((f) => f.title === "Project estimates");
+  const fact = reference(lead, facts);
+  const basis = pitchEvidence(lead, profile, current, facts).basis;
+  const outdated = !!item.basis && item.basis !== basis;
   const intro = /formal|professional/i.test(profile.tone)
     ? "Hello"
     : /conversational/i.test(profile.tone)
@@ -362,7 +357,7 @@ function Detail({
       .join("\n\n");
   }
   const draft =
-    custom || locked
+    (custom && !outdated) || locked
       ? item.draft
       : current && !blocked
         ? template(current)
@@ -370,7 +365,26 @@ function Detail({
   function update(change: Partial<LeadState>) {
     select(i);
     setItems((old) =>
-      old.map((value, n) => (n === i ? { ...value, ...change } : value)),
+      old.map((value, n) =>
+        n === i
+          ? {
+              ...value,
+              ...("draft" in change
+                ? {
+                    basis: change.sample
+                      ? pitchEvidence(
+                          lead,
+                          profile,
+                          options.find((s) => s.name === change.sample),
+                          facts,
+                        ).basis
+                      : "",
+                  }
+                : {}),
+              ...change,
+            }
+          : value,
+      ),
     );
   }
   return (
@@ -468,6 +482,16 @@ function Detail({
         </details>
       </div>
       {feedback(i)}
+      {outdated && !locked && item.draft && (
+        <details className="kb-history">
+          <summary>Sources changed · View previous draft</summary>
+          <p className="whitespace-pre-wrap">{item.draft}</p>
+          <small>
+            Review the new suggestion before reusing text. Editing it replaces
+            this earlier copy.
+          </small>
+        </details>
+      )}
       {!blocked && current && !locked && (
         <>
           <label htmlFor="sample">Portfolio example</label>
@@ -503,7 +527,15 @@ function Detail({
           />
           <div className="flex items-center gap-3 justify-between">
             <small>
-              {draft.length}/1200{fact ? " · " + fact.title : ""}
+              {draft.length}/1200
+              {fact
+                ? " · " +
+                  fact.title +
+                  " v" +
+                  fact.version +
+                  " · " +
+                  fact.citation
+                : ""}
             </small>
             <button
               className="disc-link"

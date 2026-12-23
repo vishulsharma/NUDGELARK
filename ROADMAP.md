@@ -15,6 +15,8 @@ Prototype 2.0 expands the local demo to 17 modules, including business onboardin
 
 Prototype 2.1 adds agency capacity, multiple customer profiles, three explained scores, evidence ranking, manually scanned monitors, buyer research, account timelines and a shared review report. These are local validation tools. No interviews, live data collection or customer payments are implied.
 
+Prototype 2.1.1 extends the existing 17 modules with bulk lead review, deduplicated lists, competitor monitors on a demo clock, multistep campaigns, agent settings and run history, actionable notifications, versioned knowledge and scoped approvals. CRM editing supports multiple contacts and deals per account, stable relationships, stage dragging and weighted forecasts. Analytics tracks unique leads through wins. Local Git checkpoints and desktop and mobile regression tests support rollback and review. Production permissions, durable storage and external execution remain future work.
+
 ## 2. Validate demand
 
 - [ ] Interview 10 agency founders and invite five to evaluate sample matches.

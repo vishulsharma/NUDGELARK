@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { ShieldCheck, ArrowRight, Check, PauseCircle } from "lucide-react";
-import type { RequestItem, Customer } from "./model";
+import type { RequestItem } from "./model";
 
 export function Approvals({
+  focusId,
   requests,
   decide,
   visit,
   paused,
   stale,
 }: {
+  focusId: string;
   requests: RequestItem[];
   decide: (r: RequestItem, reason?: string) => void;
   visit: (r: RequestItem) => void;
@@ -19,7 +21,9 @@ export function Approvals({
     () => requests.length > 0 && !requests.some((r) => r.status === "Pending"),
   );
   const [reason, edit] = useState("");
-  const [selected, pick] = useState<RequestItem>();
+  const [selected, pick] = useState<RequestItem | undefined>(() =>
+    requests.find((r) => r.requestId === focusId),
+  );
   const pending = requests.filter((r) => r.status === "Pending");
   const list = history
     ? requests.filter((r) => r.status !== "Pending")
@@ -87,6 +91,11 @@ export function Approvals({
             {history && current.status === "Approved" && stale(current) && (
               <p>Archived decision · Business information has since changed.</p>
             )}
+            <div className="evidence-line">
+              {current.references.map((source, i) => (
+                <span key={i}>{source}</span>
+              ))}
+            </div>
             <blockquote>{current.body}</blockquote>
             {current.reason && <p>Revision requested · {current.reason}</p>}
             {!history && (
@@ -143,146 +152,6 @@ export function Approvals({
         </div>
       )}
     </>
-  );
-}
-
-export function CampaignBuilder({
-  customers,
-  requests,
-  submit,
-  open,
-}: {
-  customers: Customer[];
-  requests: RequestItem[];
-  submit: (c: string, body: string) => void;
-  open: () => void;
-}) {
-  const candidates = customers.filter(
-    (c) =>
-      !c.optOut &&
-      requests.some(
-        (r) =>
-          r.kind === "Pitch" &&
-          r.company === c.company &&
-          r.status === "Approved",
-      ),
-  );
-  const [company, pick] = useState("");
-  const current =
-    candidates.find((c) => c.company === company) ?? candidates[0];
-  const pitch = requests.find(
-    (r) =>
-      r.kind === "Pitch" &&
-      r.company === current?.company &&
-      r.status === "Approved",
-  );
-  const [name, setName] = useState("Portfolio introduction");
-  const [follow, setFollow] = useState(
-    "Would a short walkthrough of the project be useful?",
-  );
-  const [days, setDays] = useState(4);
-  const [start, schedule] = useState("");
-  const active = requests.find(
-    (r) => r.company === current?.company && r.kind === "Campaign",
-  );
-  const locked = active && active.status !== "Returned";
-  return (
-    <details className="surface builder">
-      <summary>Build a campaign</summary>
-      <div className="flow-form">
-        <p>
-          One approved lead per example. Replies and opt-outs stop follow-ups.
-          No messages are scheduled or sent.
-        </p>
-        {!pitch ? (
-          <p>Approve a pitch first to unlock the campaign builder.</p>
-        ) : (
-          <>
-            <label>
-              Audience
-              <select
-                value={current.company}
-                onChange={(e) => pick(e.target.value)}
-              >
-                {candidates.map((c) => (
-                  <option key={c.company}>{c.company}</option>
-                ))}
-              </select>
-            </label>
-            {locked ? (
-              <button className="outline-action" onClick={open}>
-                Campaign · {active.status} · Open Approval Center
-              </button>
-            ) : (
-              <>
-                {active?.reason && <p>Feedback · {active.reason}</p>}
-                <label>
-                  Campaign name
-                  <input
-                    maxLength={70}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Simulated start (IST)
-                  <input
-                    type="datetime-local"
-                    value={start}
-                    onChange={(e) => schedule(e.target.value)}
-                  />
-                </label>
-                <b>Step 1 · Approved introduction</b>
-                <blockquote>{pitch.body}</blockquote>
-                <label>
-                  Follow-up delay in days
-                  <input
-                    type="number"
-                    min={1}
-                    max={30}
-                    value={days || ""}
-                    onChange={(e) => setDays(Number(e.target.value))}
-                  />
-                </label>
-                <label>
-                  Step 2 · Follow-up
-                  <textarea
-                    value={follow}
-                    maxLength={600}
-                    onChange={(e) => setFollow(e.target.value)}
-                  />
-                </label>
-                <button
-                  className="primary"
-                  disabled={
-                    !name.trim() ||
-                    !start ||
-                    !follow.trim() ||
-                    !Number.isInteger(days) ||
-                    days < 1 ||
-                    days > 30
-                  }
-                  onClick={() =>
-                    submit(
-                      current.company,
-                      [
-                        name,
-                        "Start · " + start.replace("T", " ") + " IST",
-                        pitch.body,
-                        "After " + days + " days without a reply",
-                        follow,
-                      ].join("\n\n"),
-                    )
-                  }
-                >
-                  Submit campaign
-                </button>
-              </>
-            )}
-          </>
-        )}
-      </div>
-    </details>
   );
 }
 

@@ -450,7 +450,7 @@ export function assess(lead: Opportunity, profile: Profile, samples: Sample[]) {
   const options = rankSamples(lead, samples);
   const proven = options.length > 0;
   const request = lead.signal === "Request";
-  const explicit = request && lead.company !== "Orbit Works";
+  const explicit = request && !/haven.t picked a platform/i.test(lead.brief);
   const budgetOK = lead.amount > 0 && lead.amount >= threshold;
   const audience = [
     lead.company,

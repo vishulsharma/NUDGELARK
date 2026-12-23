@@ -1,0 +1,174 @@
+.lead-matrix,
+.watch-clock,
+.watch-log {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lt-line,
+.lead-matrix button,
+.lt-search,
+.watch-clock,
+.watch-clock button,
+.watch-log button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lt-line,
+.watch-clock {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.lt-line select,
+.lt-search {
+  border: 1px solid #dfdfeb;
+  border-radius: 9px;
+  padding: 9px 11px;
+  color: #27263b;
+  background: white;
+  max-width: 100%;
+  font-size: 13px;
+  min-height: 40px;
+}
+.lt-search {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.lt-search input {
+  width: 100%;
+  min-width: 0;
+}
+.lt-bulk,
+.watch-clock {
+  border-radius: 11px;
+  background: #f5f2ff;
+  padding: 11px 14px;
+  color: #5231aa;
+  font-size: 13px;
+  gap: 10px 17px;
+}
+.lt-bulk b,
+.watch-clock b {
+  margin-right: auto;
+}
+.lt-bulk button,
+.watch-clock button,
+.lt-plain,
+.watch-log button {
+  font-weight: 600;
+  color: #5630c8;
+}
+.lt-bulk button:hover,
+.lt-plain:hover,
+.watch-clock button:hover,
+.watch-log button:hover {
+  text-decoration: underline;
+}
+.lead-matrix [role="status"] {
+  color: #5131ad;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.lt-scroll {
+  max-width: 100%;
+  max-height: 62vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.lt-scroll table {
+  font-size: 13px;
+  white-space: nowrap;
+  width: 100%;
+  text-align: left;
+}
+.lt-scroll small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.lt-scroll thead {
+  position: sticky;
+  top: 0;
+  background: #f9f9fc;
+  z-index: 1;
+  color: #55526b;
+}
+.lt-scroll tbody tr {
+  border-top: 1px solid var(--line);
+}
+.lt-scroll tbody tr:hover,
+.lt-scroll .lt-selected {
+  background: #faf8ff;
+}
+.lt-scroll th,
+.lt-scroll td {
+  padding: 12px 10px;
+}
+.lt-scroll input {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  accent-color: #6c3bff;
+  cursor: pointer;
+}
+.lead-matrix p,
+.watch-log small {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 12px 0;
+}
+.lt-scroll p {
+  padding: 8px;
+}
+.lead-matrix dialog {
+  width: min(420px, 92%);
+  color: inherit;
+}
+.lead-matrix h2,
+.watch-log summary {
+  font-weight: 600;
+}
+.watch-log {
+  margin: 10px 0;
+}
+.watch-log li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.watch-log button {
+  text-align: left;
+  margin-top: 5px;
+}
+.watch-clock {
+  margin-top: 12px;
+}
+@media (max-width: 650px) {
+  .lead-matrix.surface {
+    padding: 13px;
+  }
+  .lt-line select,
+  .lt-line input {
+    font-size: 16px;
+  }
+  .lt-line select {
+    width: 100%;
+  }
+  .lt-scroll table {
+    font-size: 12px;
+  }
+  .lt-scroll th,
+  .lt-scroll td {
+    padding: 12px 8px;
+  }
+  .lt-scroll small {
+    white-space: normal;
+    min-width: 145px;
+  }
+  .lt-bulk b,
+  .watch-clock b {
+    width: 100%;
+  }
+}

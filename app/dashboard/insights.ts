@@ -1,19 +1,21 @@
-import type { Customer, Profile, Sample, LeadState } from "./model";
+import type { Deal, Profile, Sample, LeadState } from "./model";
 import { assess, opportunities } from "./opportunities";
 
 export type Rating = {
   lead: number;
+  leadId: string;
+  profileVersion: number;
   group: string;
   accepted: boolean;
   reason: string;
 };
 export const groupKey = (p: Profile) =>
-  JSON.stringify([p.name, p.icps.find((icp) => icp.name === p.activeICP)]);
+  p.icps.find((icp) => icp.name === p.activeICP)?.id ?? "unavailable";
 export function report(
   profile: Profile,
   samples: Sample[],
   items: LeadState[],
-  customers: Customer[],
+  customers: Deal[],
   ratings: Rating[],
 ) {
   const rows = opportunities.map((lead, i) => ({
@@ -65,6 +67,20 @@ export function report(
 }
 export type Report = ReturnType<typeof report>;
 export type Watch = {
+  id?: string;
+  every?: number;
+  competitor?: string;
+  due?: number;
+  arrivals?: string[];
+  seenIds?: string[];
+  history?: {
+    hour: number;
+    scheduled: boolean;
+    matches: number;
+    added: number;
+    updates: string[];
+  }[];
+
   name: string;
   query: string;
   kind: string;

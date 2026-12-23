@@ -4,20 +4,14 @@ import { Radar } from "lucide-react";
 import { projects } from "../data";
 import { Review } from "./review";
 import { Sections } from "./sections";
-import {
-  report,
-  groupKey,
-  evaluate,
-  type Watch,
-  type Rating,
-} from "./insights";
-import { Monitors, blank } from "./monitors";
+import { report, groupKey, type Watch, type Rating } from "./insights";
+import { Monitors, blank, monitorMatches } from "./monitors";
 import { Overview, RatingForm, Snapshot, Validation } from "./overview";
 import { Sales } from "./sales";
 import { Intelligence } from "./intelligence";
 import { Navigation, tabs } from "./navigation";
-import { Approvals, CampaignBuilder, Controls } from "./approvals";
-import { opportunities, assess } from "./opportunities";
+import { Approvals, Controls } from "./approvals";
+import { opportunities } from "./opportunities";
 import {
   customerSeed,
   profileSeed,
@@ -29,6 +23,11 @@ import {
   type LeadState,
   type RequestItem,
 } from "./model";
+import { Agents, CampaignBuilder } from "./automation";
+import { LeadTable, type List } from "./leads-table";
+import { blockedIds, isStale, pitchEvidence } from "./dependencies";
+import { type Account, type Contact, type Deal } from "./model";
+import { Funnel } from "./funnel";
 import "./workspace.css";
 import "./flow.css";
 import "./insights.css";
@@ -51,8 +50,9 @@ function Session({ reset }: { reset: () => void }) {
     [inbox, setInbox] = useState(0);
   const [compact, toggle] = useState(false),
     [company, pick] = useState("");
-  const [items, setItems] = useState<LeadState[]>(() =>
-    opportunities.map(() => ({
+  const [rawItems, setItems] = useState<LeadState[]>(() =>
+    opportunities.map((l) => ({
+      sourceId: l.sourceId,
       saved: false,
       decision: "",
       draft: "",
@@ -60,13 +60,48 @@ function Session({ reset }: { reset: () => void }) {
       reason: "",
     })),
   );
-  const [customers, setCustomers] = useState(customerSeed),
+  const [table, setTable] = useState(false),
+    [lists, setLists] = useState<List[]>([]),
+    [clock, setClock] = useState(0);
+  const [accounts, setAccounts] = useState<Account[]>(() =>
+      customerSeed.map((c) => ({
+        id: c.company,
+        company: c.company,
+        industry: c.industry,
+        optOut: c.optOut,
+      })),
+    ),
+    [contacts, setContacts] = useState<Contact[]>(() =>
+      customerSeed.map((c) => ({
+        id: "contact-" + c.company,
+        accountId: c.company,
+        name: c.name,
+        role: "Project contact",
+        optOut: c.optOut,
+      })),
+    ),
+    [deals, setDeals] = useState<Deal[]>(() =>
+      customerSeed
+        .filter((c) => c.stage >= 0)
+        .map((c) => ({
+          id: "deal-" + c.company,
+          accountId: c.company,
+          project: c.project,
+          amount: c.amount,
+          stage: c.stage,
+          probability: [20, 50, 75][c.stage],
+          closeDate: "",
+          lostReason: "",
+        })),
+    ),
     [meetings, setMeetings] = useState<Meeting[]>([]);
   const [profile, setProfile] = useState(profileSeed),
     [facts, setFacts] = useState(factsSeed);
   const [samples, setSamples] = useState<Sample[]>(() =>
     projects.map((p, i) => ({
       ...p,
+      id: "sample-" + i,
+      version: 1,
       service: i === 2 ? "Webflow" : "Shopify",
       verified: true,
       industry: i === 2 ? "Design" : "Retail",
@@ -95,12 +130,37 @@ function Session({ reset }: { reset: () => void }) {
   ]);
   const [watch, pickWatch] = useState(-1);
   const group = groupKey(profile);
-  const summary = report(profile, samples, items, customers, ratings);
+  const [requests, queue] = useState<RequestItem[]>([]);
+  const suppressed = blockedIds(accounts, contacts);
+  for (const lead of opportunities)
+    if (
+      accounts.some(
+        (a) =>
+          a.id !== lead.sourceId &&
+          a.company.trim().toLowerCase() === lead.company.toLowerCase(),
+      )
+    )
+      suppressed.add(lead.sourceId);
+  function stale(r: RequestItem) {
+    return isStale(r, requests, profile, samples, facts, suppressed);
+  }
+  const items = rawItems.map((x, i) => {
+    const pitch = requests.find((r) => r.kind === "Pitch" && r.id === i);
+    return x.decision === "Approved" && pitch && stale(pitch)
+      ? {
+          ...x,
+          decision: "Returned",
+          reason:
+            "Source changed or account restricted. Review before resubmitting.",
+        }
+      : x;
+  });
+  const summary = report(profile, samples, items, deals, ratings);
   const activeWatch = monitors[watch];
   const event = useCallback(
     (company: string, kind: TimelineEvent["kind"], text: string) => {
       const at = Date.now();
-      setEvents((old) => [{ company, kind, text, at }, ...old]);
+      setEvents((old) => [{ accountId: company, kind, text, at }, ...old]);
     },
     [],
   );
@@ -112,11 +172,19 @@ function Session({ reset }: { reset: () => void }) {
         record={(accepted, reason) => {
           select(i);
           rate((old) => [
-            { lead: i, group, accepted, reason },
+            {
+              lead: i,
+              leadId: opportunities[i].sourceId,
+              profileVersion:
+                profile.icps.find((p) => p.id === group)?.version ?? 1,
+              group,
+              accepted,
+              reason,
+            },
             ...old.filter((v) => v.lead !== i || v.group !== group),
           ]);
           event(
-            opportunities[i].company,
+            opportunities[i].sourceId,
             "Feedback",
             accepted ? "Rated relevant" : "Not relevant · " + reason,
           );
@@ -124,8 +192,7 @@ function Session({ reset }: { reset: () => void }) {
       />
     );
   }
-  const [revision, bump] = useState(0),
-    [requests, queue] = useState<RequestItem[]>([]);
+
   const [paused, pause] = useState(false),
     [limit, setLimit] = useState(100),
     [runs, setRuns] = useState<string[]>([]);
@@ -136,14 +203,16 @@ function Session({ reset }: { reset: () => void }) {
     heading = useRef<HTMLHeadingElement>(null);
   const [view, , description] = tabs[tab];
   const log = (message: string) => record((old) => [message, ...old]);
+  const [focusId, setFocusId] = useState("");
   function go(next: number, target?: number | string) {
     if (next < 0 || !tabs[next]) return;
+    if (next === 1) setTable(false);
     if (next === 1 && typeof target === "number") {
       select(target);
       const lead = opportunities[target];
       if (tab === 2)
         event(
-          lead.company,
+          lead.sourceId,
           "Signal",
           lead.signal + " reviewed · " + lead.sourceId,
         );
@@ -154,6 +223,7 @@ function Session({ reset }: { reset: () => void }) {
       mark((old) => (old.includes(i) ? old : [...old, i]));
     }
     if (next >= 6 && next <= 9) pick(typeof target === "string" ? target : "");
+    if (next !== 14) setFocusId("");
     advance((v) => v + 1);
     setTab(next);
     window.scrollTo(0, 0);
@@ -162,22 +232,6 @@ function Session({ reset }: { reset: () => void }) {
     );
   }
   function changeSource() {
-    bump((v) => v + 1);
-    setItems((old) =>
-      old.map((x) =>
-        x.decision === "Approved"
-          ? {
-              ...x,
-              draft: "",
-              sample: "",
-              decision: "Returned",
-              reason: "Business information changed. Check and resubmit.",
-            }
-          : x.decision === "Pending"
-            ? x
-            : { ...x, draft: "", sample: "" },
-      ),
-    );
     log(view + " updated");
   }
   const pending = requests.filter((r) => r.status === "Pending").length;
@@ -193,10 +247,16 @@ function Session({ reset }: { reset: () => void }) {
       detail: "Module",
       action: () => go(i),
     })),
-    ...customers.map((c) => ({
+    ...accounts.map((c) => ({
       label: c.company,
-      detail: c.name + " · Companies",
-      action: () => go(7, c.company),
+      detail: "Companies",
+      action: () => go(7, c.id),
+    })),
+    ...contacts.map((c) => ({
+      label: c.name,
+      detail:
+        accounts.find((a) => a.id === c.accountId)?.company + " · Contacts",
+      action: () => go(6, c.accountId),
     })),
     ...conversations.map((c, i) => ({
       label: c.name,
@@ -219,24 +279,15 @@ function Session({ reset }: { reset: () => void }) {
       action: () => go(1, i),
     })),
   ];
-  function blockedCompany(name: string) {
-    return customers.some((c) => c.company === name && c.optOut);
-  }
-  function stale(r: RequestItem) {
-    if (blockedCompany(r.company)) return true;
-    if (r.kind === "Reply")
-      return !conversations[r.id]?.draft || r.revision !== revision;
-    if (r.revision !== revision) return true;
+
+  const eligible = requests.filter((r) => r.status !== "Approved" || !stale(r));
+  function timeline(r: RequestItem, text: string) {
     if (r.kind === "Campaign")
-      return !requests.some(
-        (x) =>
-          x.company === r.company &&
-          x.kind === "Pitch" &&
-          x.status === "Approved" &&
-          x.revision === revision,
-      );
-    const match = assess(opportunities[r.id], profile, samples);
-    return match.blocked || !match.options.some((s) => s.name === r.sample);
+      for (const key of r.parents) {
+        const pitch = requests.find((p) => p.requestId === key);
+        if (pitch) event(pitch.sourceId, r.kind, text);
+      }
+    else event(r.sourceId, r.kind, text);
   }
   function submit(
     kind: RequestItem["kind"],
@@ -244,9 +295,56 @@ function Session({ reset }: { reset: () => void }) {
     company: string,
     body: string,
     sample = "",
+    audience?: string[],
   ) {
-    const prior = requests.filter((r) => r.kind === kind && r.id === id);
+    const sourceId =
+      kind === "Pitch"
+        ? opportunities[id].sourceId
+        : kind === "Reply"
+          ? conversations[id].company
+          : "sequence-" + JSON.stringify([...(audience ?? [])].sort());
+    const prior = requests.filter(
+      (r) => r.kind === kind && r.sourceId === sourceId,
+    );
+    const pitches = (audience ?? []).flatMap((name) =>
+      eligible
+        .filter(
+          (r) =>
+            r.kind === "Pitch" && r.company === name && r.status === "Approved",
+        )
+        .slice(0, 1),
+    );
+    if (
+      kind === "Campaign" &&
+      eligible.some(
+        (r) =>
+          r.kind === "Campaign" &&
+          r.status !== "Returned" &&
+          r.audience?.some((n) => audience?.includes(n)),
+      )
+    )
+      return;
+    const evidence =
+      kind === "Pitch"
+        ? pitchEvidence(
+            opportunities[id],
+            profile,
+            samples.find((s) => s.name === sample),
+            facts,
+          )
+        : {
+            basis: sourceId,
+            references:
+              kind === "Reply"
+                ? [company]
+                : Array.from(new Set(pitches.flatMap((p) => p.references))),
+          };
     const request: RequestItem = {
+      ...evidence,
+      requestId: crypto.randomUUID(),
+      sourceId,
+      parents: pitches.map((p) => p.requestId),
+      audience,
       kind,
       id,
       company,
@@ -255,15 +353,12 @@ function Session({ reset }: { reset: () => void }) {
       status: "Pending",
       version: prior.length + 1,
       reason: "",
-      revision,
     };
     if (
       !body.trim() ||
       stale(request) ||
       prior.some(
-        (r) =>
-          r.status === "Pending" ||
-          (r.status === "Approved" && r.revision === revision),
+        (r) => r.status === "Pending" || (r.status === "Approved" && !stale(r)),
       )
     )
       return;
@@ -273,11 +368,18 @@ function Session({ reset }: { reset: () => void }) {
       setItems((old) =>
         old.map((x, i) =>
           i === id
-            ? { ...x, decision: "Pending", draft: body, sample, reason: "" }
+            ? {
+                ...x,
+                basis: request.basis,
+                decision: "Pending",
+                draft: body,
+                sample,
+                reason: "",
+              }
             : x,
         ),
       );
-    event(company, kind, "Submitted for review · revision " + request.version);
+    timeline(request, "Submitted for review · revision " + request.version);
     log(kind + " submitted · revision " + request.version);
     go(14);
   }
@@ -298,7 +400,7 @@ function Session({ reset }: { reset: () => void }) {
           i === r.id
             ? {
                 ...x,
-                ...(stale(r) ? { draft: "", sample: "" } : {}),
+
                 decision: status,
                 reason,
               }
@@ -306,25 +408,29 @@ function Session({ reset }: { reset: () => void }) {
         ),
       );
       const lead = opportunities[r.id];
-      if (!reason)
-        setCustomers((old) =>
-          old.some((c) => c.company === lead.company)
-            ? old
-            : [
-                ...old,
-                {
-                  company: lead.company,
-                  name: lead.contact || "Project contact",
-                  industry: lead.industry,
-                  project: lead.title,
-                  amount: lead.amount,
-                  stage: -1,
-                  optOut: false,
-                },
-              ],
-        );
+      if (!reason && !accounts.some((a) => a.id === lead.sourceId)) {
+        setAccounts((old) => [
+          ...old,
+          {
+            id: lead.sourceId,
+            company: lead.company,
+            industry: lead.industry,
+            project: lead.title,
+            amount: lead.amount,
+            optOut: false,
+          },
+        ]);
+        const contact = {
+          id: crypto.randomUUID(),
+          accountId: lead.sourceId,
+          name: lead.contact || "Project contact",
+          role: "Project contact",
+          optOut: false,
+        };
+        setContacts((old) => [...old, contact]);
+      }
     }
-    event(r.company, r.kind, status + " (simulation) · revision " + r.version);
+    timeline(r, status + " (simulation) · revision " + r.version);
     log(r.kind + " · " + status + " (simulation) · revision " + r.version);
   }
   const blocked = paused
@@ -340,13 +446,62 @@ function Session({ reset }: { reset: () => void }) {
         {items.filter((x) => x.saved).length} saved
       </button>
       <button onClick={() => go(14)}>{pending} pending</button>
-      <button onClick={() => go(7)}>{customers.length} companies</button>
+      <button onClick={() => go(7)}>{accounts.length} companies</button>
       <button onClick={() => go(8)}>
         ₹{pipeline.toLocaleString("en-IN")} open
       </button>
       <button onClick={() => go(9)}>{meetings.length} meetings</button>
     </div>
   );
+  const center = useRef<HTMLDialogElement>(null);
+  const tasks = [
+    ...requests
+      .filter((r) => r.status === "Pending")
+      .map((r) => ({
+        label:
+          (stale(r) ? "Return outdated " : "Review ") +
+          r.kind.toLowerCase() +
+          " · " +
+          r.company,
+        action: () => {
+          setFocusId(r.requestId);
+          go(14);
+        },
+      })),
+    ...items.flatMap((x, i) =>
+      x.decision === "Returned"
+        ? [
+            {
+              label: "Revise pitch · " + opportunities[i].company,
+              action: () => go(1, i),
+            },
+          ]
+        : [],
+    ),
+    ...monitors.flatMap((w, i) =>
+      w.fresh.length
+        ? [
+            {
+              label: "Check signals · " + w.name + " (" + w.fresh.length + ")",
+              action: () => {
+                pickWatch(i);
+                go(2);
+              },
+            },
+          ]
+        : [],
+    ),
+    ...conversations.flatMap((c, i) =>
+      seen.includes(i)
+        ? []
+        : [{ label: "Read reply · " + c.company, action: () => go(5, i) }],
+    ),
+    ...summary.unrated.slice(0, 1).map((row) => ({
+      label: "Rate lead · " + row.lead.company,
+      action: () => go(1, row.i),
+    })),
+  ];
+
   const collapse = () => toggle(!compact);
   return (
     <div className={"workspace" + (compact ? " compact" : "")}>
@@ -360,6 +515,8 @@ function Session({ reset }: { reset: () => void }) {
           limit={limit}
           compact={compact}
           toggle={collapse}
+          notify={() => center.current?.showModal()}
+          hasTasks={!!tasks.length}
           confirm={() => confirmation.current?.showModal()}
           results={results}
         />
@@ -389,6 +546,9 @@ function Session({ reset }: { reset: () => void }) {
           {tab === 0 && <Overview report={summary} go={go} />}
           {tab === 2 && (
             <Monitors
+              clock={clock}
+              setClock={setClock}
+              openLead={(i) => go(1, i)}
               report={summary}
               group={group}
               list={monitors}
@@ -398,12 +558,37 @@ function Session({ reset }: { reset: () => void }) {
               paused={paused}
             />
           )}
-          {(tab === 1 || tab === 2) && (
+          {tab === 1 && (
+            <div className="flow-tabs">
+              {["Review view", "Table view"].map((label, i) => (
+                <button
+                  key={label}
+                  aria-pressed={table === !!i}
+                  onClick={() => setTable(!!i)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === 1 && table && (
+            <LeadTable
+              report={summary}
+              items={items}
+              setItems={setItems}
+              open={(i) => go(1, i)}
+              lists={lists}
+              setLists={setLists}
+            />
+          )}
+          {((tab === 1 && !table) || tab === 2) && (
             <Review
               key={visit + "-" + watch}
               feedback={feedback}
               signalFilter={
-                activeWatch ? evaluate(activeWatch, summary) : undefined
+                activeWatch
+                  ? monitorMatches(activeWatch, summary, clock)
+                  : undefined
               }
               view={view}
               profile={profile}
@@ -420,23 +605,29 @@ function Session({ reset }: { reset: () => void }) {
               openQueue={() => go(14)}
             />
           )}
-          {tab === 4 && (
-            <CampaignBuilder
-              customers={customers}
-              requests={requests.filter(
-                (r) => r.revision === revision || r.status === "Pending",
-              )}
-              submit={(c, b) =>
-                submit(
-                  "Campaign",
-                  opportunities.findIndex((o) => o.company === c),
-                  c,
-                  b,
-                )
+          <CampaignBuilder
+            visible={tab === 4}
+            blockedCompanies={opportunities
+              .filter((l) => suppressed.has(l.sourceId))
+              .map((l) => l.company)}
+            requests={eligible}
+            submit={(names, body) =>
+              submit("Campaign", -1, names.join(", "), body, "", names)
+            }
+            open={() => go(14)}
+          />
+          <Agents
+            visible={tab === 3}
+            run={(name) => {
+              if (!blocked) {
+                setRuns((old) => [...old, name]);
+                log(name + " · simulation");
               }
-              open={() => go(14)}
-            />
-          )}
+            }}
+            runs={runs}
+            blocked={blocked}
+          />
+          {tab === 10 && <Funnel requests={eligible} deals={deals} />}
           {tab === 10 && (
             <>
               <Validation report={summary} go={go} />
@@ -457,27 +648,23 @@ function Session({ reset }: { reset: () => void }) {
             submitReply={(b) =>
               submit("Reply", inbox, conversations[inbox].company, b)
             }
-            run={(name) => {
-              if (!blocked) {
-                setRuns((old) => [...old, name]);
-                log(name + " · simulation");
-              }
-            }}
-            runs={runs}
-            blocked={blocked}
             open={() => go(14)}
           />
           {tab >= 6 && tab <= 9 && (
             <Sales
               key={view}
               view={view}
-              customers={customers}
-              setCustomers={setCustomers}
+              accounts={accounts}
+              setAccounts={setAccounts}
+              contacts={contacts}
+              setContacts={setContacts}
+              deals={deals}
+              setDeals={setDeals}
               events={events}
               onEvent={event}
               meetings={meetings}
               setMeetings={setMeetings}
-              company={company}
+              accountId={company}
               go={(v, c) =>
                 go(
                   tabs.findIndex((t) => t[0] === v),
@@ -494,7 +681,20 @@ function Session({ reset }: { reset: () => void }) {
               facts={facts}
               samples={samples}
               setProfile={(v) => {
-                setProfile(v);
+                setProfile((old) => {
+                  const next = typeof v === "function" ? v(old) : v;
+                  const changed =
+                    old.activeICP !== next.activeICP ||
+                    old.name !== next.name ||
+                    old.services !== next.services ||
+                    old.minimum !== next.minimum ||
+                    old.tone !== next.tone ||
+                    old.capacity !== next.capacity ||
+                    old.availability !== next.availability;
+                  return changed
+                    ? { ...next, contextVersion: (old.contextVersion ?? 0) + 1 }
+                    : next;
+                });
                 changeSource();
               }}
               setSamples={(v) => {
@@ -509,6 +709,8 @@ function Session({ reset }: { reset: () => void }) {
           )}
           {tab === 14 && (
             <Approvals
+              key={visit}
+              focusId={focusId}
               requests={requests}
               decide={decide}
               paused={paused}
@@ -516,7 +718,7 @@ function Session({ reset }: { reset: () => void }) {
               visit={(r) =>
                 r.kind === "Pitch"
                   ? r.status === "Approved"
-                    ? go(7, r.company)
+                    ? go(7, r.sourceId)
                     : go(1, r.id)
                   : r.kind === "Reply"
                     ? go(5, r.id)
@@ -545,6 +747,28 @@ function Session({ reset }: { reset: () => void }) {
           </footer>
         </main>
       </div>
+      <dialog
+        ref={center}
+        className="reset-box task-center"
+        aria-label="Notifications"
+      >
+        <div className="flex justify-between items-center">
+          <h2>Tasks ({tasks.length})</h2>
+          <button onClick={() => center.current?.close()}>Close</button>
+        </div>
+        {tasks.length === 0 && <p>All caught up</p>}
+        {tasks.map((task, i) => (
+          <button
+            key={i}
+            onClick={() => {
+              center.current?.close();
+              task.action();
+            }}
+          >
+            {task.label} →
+          </button>
+        ))}
+      </dialog>
       <dialog
         className="reset-box"
         ref={confirmation}

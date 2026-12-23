@@ -117,6 +117,8 @@ export function Navigation({
   limit,
   compact,
   toggle,
+  notify,
+  hasTasks,
   confirm,
   results,
 }: {
@@ -128,6 +130,8 @@ export function Navigation({
   limit: number;
   compact: boolean;
   toggle: () => void;
+  notify: () => void;
+  hasTasks: boolean;
   confirm: () => void;
   results: Result[];
 }) {
@@ -279,12 +283,12 @@ export function Navigation({
           <FlaskConical size={14} /> Local demo
         </span>
         <button
-          aria-label="Open pending approvals"
+          aria-label="Open notifications"
           className="alerts"
-          onClick={() => go(14)}
+          onClick={notify}
         >
           <Bell size={18} />
-          {counts[14] > 0 && <i />}
+          {hasTasks && <i />}
         </button>
         <button className="reset" aria-label="Reset" onClick={confirm}>
           <RotateCcw size={15} />

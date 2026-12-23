@@ -2,7 +2,7 @@
 
 Nudgelark helps small agencies spot requests for work, decide which ones fit their portfolio and prepare a reply for review.
 
-**Status** — Nudgelark 2.1 runs locally with Next.js, TypeScript and Tailwind CSS. The 17-module dashboard uses 32 fictional opportunities. All matching runs locally and every decision is simulated.
+**Status** — Nudgelark 2.1.1 runs locally with Next.js, TypeScript and Tailwind CSS. The 17-module dashboard uses 32 fictional opportunities. All matching runs locally and every decision is simulated.
 
 ## Start here
 
@@ -37,36 +37,36 @@ The suite starts the production build on 127.0.0.1 port 3147. It runs at 1440 ×
 
 Choose Open dashboard from the landing page or open [the local dashboard](http://127.0.0.1:3000/dashboard). The desktop sidebar can collapse. On smaller screens open the menu and press Escape to close it.
 
-Use Ctrl+K or Cmd+K to find a module, opportunity or customer. Select a group heading to collapse it. The bell opens pending reviews.
+Use Ctrl+K or Cmd+K to find a module, opportunity or customer. Select a group heading to collapse it. The bell lists pending reviews, returned pitches, fresh signals, unread replies and the next unrated lead. Select a task to open its source.
 
 | Group | View | Try it locally |
 | --- | --- | --- |
 | Workspace | Overview | Explore the score distribution, ranked recommendations, local activity and historical campaign totals. |
-| Workspace | Discover Leads | Filter, rank, tag and save opportunities. Review evidence and submit a pitch or discard with a reason. |
-| Workspace | Buying Signals | Save and pause monitors and filter synthetic events by request, hiring, funding or launch. |
-| Workspace | AI Agents | Run a preset example. Each simulation consumes one demo credit. |
-| Workspace | Campaigns | After pitch approval, select the company and submit a simulated two-step sequence. |
+| Workspace | Discover Leads | Use Table view to sort, filter, bulk save and build named lists with duplicate checks. Review evidence and submit a pitch or discard with a reason. |
+| Workspace | Buying Signals | Filter synthetic events, choose a competitor and advance the demo clock to trigger scheduled scans. |
+| Workspace | AI Agents | Enable agents, set run limits, simulate refusals and inspect execution history. |
+| Workspace | Campaigns | After pitch approval, choose an audience, reorder follow-ups, set delays and conditions, then submit the sequence for review. |
 | Workspace | Unified Inbox | Edit and submit a reply. Cove Supply has opted out. |
-| Sales | Contacts | Search people and open the related company. |
-| Sales | Companies | Inspect an account and open or create a deal. |
-| Sales | Deals | Move a deal between five stages and check the open pipeline. |
+| Sales | Contacts | Add and edit people and open their company. |
+| Sales | Companies | Create and edit companies with multiple contacts and deals. |
+| Sales | Deals | Drag cards or use stage selectors. Compare open value with the probability-weighted forecast. |
 | Sales | Meetings | Plan, revise and cancel simulated 30-minute slots in India Standard Time. |
-| Sales | Analytics | Track lead relevance and rejection reasons independently of historical campaign performance. |
+| Sales | Analytics | Inspect the unique-lead funnel and track lead relevance and rejection reasons independently of historical campaign performance. |
 | Intelligence | Business Brain | Edit agency details, services, budget and preferences. |
 | Intelligence | Portfolio | Add or edit work samples. Mark verified examples eligible for matching. |
-| Intelligence | Knowledge Base | Manage short reference answers for pitches. |
+| Intelligence | Knowledge Base | Filter by category, cite sources and inspect version history. |
 | Management | Approval Center | Review a specific pitch, campaign or reply. Simulate approval or request edits with feedback. |
 | Management | Integrations | Inspect permission descriptions. All seven services stay disconnected. |
 | Management | Settings | Change the simulated credit limit, pause agent runs and approvals or check session activity. |
 
 Use fictional text only. Historical totals are independent of local decisions. Submitted drafts, saved records, decisions and deal stages survive navigation within the dashboard. Save forms before switching sections. Reset demo or reload to clear the workspace.
 
-## Prototype 2.1 review
+## Prototype 2.1.1 review
 
 1. In Business Brain, compare the general profile to Shopify retailers or build a customer profile. Add industries, countries, buyer roles, team size, budget and terms to exclude. Select Use profile to apply it. Exact criteria are comma-separated. Blank criteria are unrestricted.
-2. In Portfolio, add industry, keywords and an outcome. Verify edited examples before using them. Changing intelligence refreshes draft suggestions and invalidates earlier approvals. Copy any manual work you want to retain before changing the profile.
-3. In Buying Signals, create a monitor and run a scan against the fictional set. The preview responds to filters. A scan compares the matching IDs with the previous scan. Changing target profiles starts a new comparison. Monitors are manual and only exist in the current tab.
-4. In Discover Leads, inspect buyer information, source, age, score explanations, unknowns and ranked evidence. Select Relevant or Not relevant to record feedback separately from pitch approval. Ratings count once per opportunity for the agency name and active customer profile definition. Updating a rating replaces its previous value.
+2. In Portfolio, add industry, keywords and an outcome. Verify edited examples before using them. Changes to the selected evidence or targeting context require fresh review. Expand the previous draft before editing a replacement. Unrelated edits leave the approval intact.
+3. In Buying Signals, create a monitor and run a scan against the fictional set. The preview responds to filters. A scan compares the matching IDs with the previous scan. Changing target profiles starts a new comparison. Time advances only when requested. Monitors disappear on reload.
+4. In Discover Leads, inspect buyer information, source, age, score explanations, unknowns and ranked evidence. Select Relevant or Not relevant to record feedback separately from pitch approval. Ratings count once per opportunity per customer profile ID across edits. Updating a rating replaces its previous value.
 5. In Analytics, compare the rating counts and rejection reasons. Choose Review next lead to evaluate another brief. Relevance is accepted matches divided by reviewed matches. Unrated leads are excluded. A dash indicates no ratings. The 70% target is a hypothesis. These synthetic exercises cannot validate actual demand.
 6. After simulated approval, open Companies to inspect the activity timeline. Filter by event type or change the order. Only events for the selected company appear. Local event history disappears on reset or reload.
 

@@ -4,75 +4,16 @@ import { campaigns, campaignMetrics } from "./insights";
 import { useState } from "react";
 import {
   ArrowUpRight,
-  BarChart3,
   CalendarDays,
   ChevronDown,
-  Clock,
   Globe,
   LockKeyhole,
   Mail,
   MessageCircle,
-  PenLine,
-  Radar,
-  Search,
-  Send,
   ShieldCheck,
-  Target,
-  Users,
 } from "lucide-react";
 import { conversations, type RequestItem } from "./model";
 import "./sections.css";
-const agents = [
-  [
-    Radar,
-    "Discovery Agent",
-    "Find project requests.",
-    "The sample set contains 32 buying signals, including a Shopify redesign.",
-  ],
-  [
-    Search,
-    "Research Agent",
-    "Extract details from briefs.",
-    "Mango & Co. shared a three-week target and a budget of ₹1.5–2 lakh.",
-  ],
-  [
-    Target,
-    "Scoring Agent",
-    "Check for relevant experience.",
-    "The Shopify brief matches Studio North’s work for Onda Coffee. Availability is unknown.",
-  ],
-  [
-    PenLine,
-    "Pitch Agent",
-    "Prepare a tailored introduction.",
-    "Is the three-week launch date fixed, or is there room to phase the rollout?",
-  ],
-  [
-    Send,
-    "Outreach Agent",
-    "Check delivery permissions.",
-    "Delivery is blocked. The demo has no sender, credentials or delivery permissions.",
-  ],
-  [
-    MessageCircle,
-    "Reply Agent",
-    "Identify the next step.",
-    "Aster House wants a Shopify example. Review Onda Coffee before replying.",
-  ],
-  [
-    Clock,
-    "Follow-up Agent",
-    "Check for replies and opt-outs.",
-    "Cove Supply opted out. All future contact is blocked in this example.",
-  ],
-  [
-    BarChart3,
-    "Analytics Agent",
-    "Summarize campaign results.",
-    "12 replies from 48 sample messages give a 25% response rate.",
-  ],
-] as const;
-
 const integrations = [
   [
     Mail,
@@ -93,7 +34,7 @@ const integrations = [
     "Start with free and busy times only. Creating a meeting requires a separate decision.",
   ],
   [
-    Users,
+    Globe,
     "LinkedIn",
     "Lead research",
     "Confirm permitted access before importing profiles. Keep outreach under human review.",
@@ -118,25 +59,11 @@ const integrations = [
   ],
 ] as const;
 
-function Catalog({
-  agentsView,
-  run,
-  blocked,
-  runs,
-}: {
-  agentsView: boolean;
-  run: (name: string) => void;
-  blocked: string;
-  runs: string[];
-}) {
-  const cards = agentsView ? agents : integrations;
+function Catalog() {
+  const cards = integrations;
   return (
     <>
-      <p>
-        {agentsView
-          ? "Explore preset examples of each agent’s work. No model runs in this demo."
-          : "Review access requirements. Connections are disabled in this demo."}
-      </p>
+      <p>Review access requirements. Connections are disabled in this demo.</p>
       <div className="ns-grid">
         {cards.map(([Icon, title, description, example]) => (
           <details key={title} className="ns-panel">
@@ -151,28 +78,8 @@ function Catalog({
               <ChevronDown size={17} />
             </summary>
             <div className="ns-detail">
-              {agentsView ? (
-                <>
-                  <p>
-                    Read-only example · {runs.filter((t) => t === title).length}{" "}
-                    simulated runs
-                  </p>
-                  <button
-                    className="outline-action"
-                    disabled={!!blocked}
-                    onClick={() => run(title)}
-                  >
-                    Run simulation
-                  </button>
-                  {blocked && <p>{blocked}</p>}
-                  {runs.includes(title) && <p role="status">{example}</p>}
-                </>
-              ) : (
-                <>
-                  <b>Before connecting</b>
-                  <p>{example}</p>
-                </>
-              )}
+              <b>Before connecting</b>
+              <p>{example}</p>
             </div>
           </details>
         ))}
@@ -264,9 +171,6 @@ type Props = {
   onInboxChange: (i: number) => void;
   requests: RequestItem[];
   submitReply: (body: string) => void;
-  run: (name: string) => void;
-  blocked: string;
-  runs: string[];
   open: () => void;
 };
 export function Sections({
@@ -275,9 +179,7 @@ export function Sections({
   onInboxChange,
   requests,
   submitReply,
-  run,
-  blocked,
-  runs,
+
   open,
 }: Props) {
   const [drafts, setDrafts] = useState(() =>
@@ -286,18 +188,12 @@ export function Sections({
   const current = conversations[index];
   const request = requests.find((r) => r.kind === "Reply" && r.id === index);
   const locked = !!request && request.status !== "Returned";
-  if (view === "AI Agents" || view === "Integrations") {
+  if (view === "Integrations")
     return (
       <div className="ns">
-        <Catalog
-          run={run}
-          runs={runs}
-          blocked={blocked}
-          agentsView={view === "AI Agents"}
-        />
+        <Catalog />
       </div>
     );
-  }
   if (view === "Analytics" || view === "Campaigns") {
     return (
       <div className="ns">
