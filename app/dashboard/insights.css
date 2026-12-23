@@ -1,0 +1,339 @@
+.snapshot,
+.analysis-grid,
+.icp-grid,
+.intel-pair,
+.tri-scores {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.snapshot {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 18px;
+}
+.snapshot button {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  text-align: left;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.snapshot button:hover {
+  border-color: #bcacff;
+}
+.snapshot span,
+.watches h2,
+.watch-pills,
+.watch-pills button,
+.target-line,
+.split-line,
+.range-line,
+.sales-filters,
+.intel-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.snapshot span {
+  font-weight: 600;
+  font-size: 13px;
+}
+.snapshot svg,
+.watches svg {
+  color: #6c3bff;
+}
+.snapshot button:nth-child(2) svg {
+  color: #cd5f20;
+}
+.snapshot button:nth-child(3) svg {
+  color: #138870;
+}
+.snapshot b {
+  font-size: 29px;
+  letter-spacing: -1px;
+  margin: 6px 0 0;
+}
+.snapshot small,
+.analysis-grid p,
+.research,
+.watches p,
+.sales-timeline small {
+  color: #646475;
+  font-size: 13px;
+}
+.analysis-grid {
+  grid-template-columns: 1.35fr 1fr;
+  margin-bottom: 18px;
+}
+.analysis-grid .surface,
+.watches,
+.targets,
+.intel-tile {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.analysis-grid h2,
+.watches h2 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.4px;
+}
+.analysis-grid p,
+.watches p,
+.research,
+.targets p {
+  margin-top: 9px;
+}
+.analysis-grid summary {
+  color: #5637ac;
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 15px;
+}
+.watch-pills {
+  margin: 13px 0 9px;
+}
+.watch-pills button,
+.sales-filters select,
+.intel-tags span {
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 13px;
+  background: white;
+}
+.watch-pills button[aria-pressed="true"],
+.watch-pills button:hover,
+.intel-tags span {
+  background: #f2eeff;
+  color: #5731c2;
+  border-color: #cfc1f9;
+}
+.range-line {
+  display: grid;
+  grid-template-columns: 60px 1fr 26px;
+  gap: 12px;
+  font-size: 13px;
+  margin-top: 18px;
+}
+.range-line b {
+  text-align: right;
+}
+.range-line div,
+.review-bar {
+  background: #efeff7;
+  border-radius: 5px;
+  overflow: hidden;
+  height: 12px;
+  display: flex;
+}
+.range-line div span,
+.review-bar span {
+  background: linear-gradient(90deg, #9072ff, #6636ec);
+  border-radius: 4px;
+}
+.review-bar {
+  margin: 23px 0 12px;
+}
+.review-bar span:last-child {
+  background: #e59b64;
+}
+.split-line,
+.target-line {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  width: 100%;
+  text-align: left;
+}
+.split-line:hover {
+  color: #6234dd;
+}
+.tri-scores {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.tri-scores section {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  background: white;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.tri-scores b {
+  font-size: 20px;
+}
+.tri-scores progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #6c3bff;
+  margin-top: 7px;
+}
+.rating {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.rating .watch-pills {
+  margin-top: 7px;
+}
+.rating form label {
+  margin-top: 0;
+}
+.watches {
+  margin-bottom: 16px;
+}
+.watches .primary svg {
+  color: white;
+}
+.watches [role="status"] {
+  color: #4924a5;
+  font-weight: 600;
+}
+.watches dialog {
+  width: min(500px, 92%);
+  color: inherit;
+  max-height: 85vh;
+}
+.icp-grid,
+.intel-pair {
+  width: 100%;
+  gap: 12px;
+}
+.intel .intel-editor select {
+  border: 1px solid #cac8d3;
+  padding: 10px;
+  border-radius: 9px;
+  width: 100%;
+  font-weight: 400;
+}
+.target-line:first-of-type {
+  margin-top: 15px;
+}
+.target-line {
+  gap: 12px;
+  margin-top: 12px;
+}
+.target-line > div {
+  min-width: 0;
+}
+.target-line strong {
+  display: block;
+  margin-top: 6px;
+  color: #5b31c8;
+  font-size: 13px;
+}
+.sales-timeline {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.sales-timeline ol {
+  padding-left: 14px;
+  margin-top: 14px;
+}
+.sales-timeline li {
+  position: relative;
+  padding: 0 0 16px 17px;
+  border-left: 2px solid #e9e3ff;
+}
+.sales-timeline li:before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 6px;
+  background: #7446ec;
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+}
+.sales-timeline li b {
+  color: #5234bb;
+  font-size: 12px;
+}
+.sales-timeline li small {
+  font-size: 12px;
+}
+.sales-filters {
+  margin: 13px 0;
+}
+@media (max-width: 1120px) {
+  .snapshot {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .analysis-grid,
+  .icp-grid,
+  .intel-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .snapshot {
+    gap: 9px;
+  }
+  .snapshot button,
+  .analysis-grid .surface,
+  .watches {
+    padding: 14px;
+  }
+  .snapshot span,
+  .snapshot small {
+    font-size: 12px;
+  }
+  .tri-scores section {
+    padding: 6px;
+    font-size: 11px;
+  }
+  .tri-scores b {
+    font-size: 16px;
+  }
+  .tri-scores {
+    gap: 4px;
+  }
+  .target-line {
+    align-items: start;
+  }
+  .range-line {
+    gap: 5px;
+  }
+  .watch-pills button {
+    font-size: 12px;
+  }
+}
+
+.live-strip.history {
+  background: #fff;
+  color: #555367;
+  border: 1px solid var(--line);
+  padding: 15px 20px;
+}
+.history button {
+  color: #5831ce;
+  margin-left: auto;
+}
+
+.tri-scores progress,
+.meter progress {
+  appearance: none;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #e7e4f4;
+}
+.tri-scores progress::-webkit-progress-bar,
+.meter progress::-webkit-progress-bar {
+  background: #e7e4f4;
+}
+.tri-scores progress::-webkit-progress-value,
+.meter progress::-webkit-progress-value {
+  background: #6c3bff;
+}
+.tri-scores progress::-moz-progress-bar,
+.meter progress::-moz-progress-bar {
+  background: #6c3bff;
+}

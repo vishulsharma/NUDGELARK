@@ -1,0 +1,24 @@
+# Threat model and acceptance tests
+
+Assets include mailbox access, prospect records, private portfolios, approvals, spending limits and sender reputation. Trust boundaries lie between external content, the browser, server, model, storage and delivery providers.
+
+[Local tests](tests/demo.spec.ts) reject unsupported sample choices, check that blank drafts cannot be approved and exercise a script-like edit as plain text. They flag page errors, WebSockets and requests other than same-origin GETs during the tested flows. They also cover sidebar navigation, draft isolation between leads, workspace reset, and absence of a reply editor for the opted-out example. Additional cases cover stale profile revisions, simulated pause and credit limits, unavailable evidence and the handoff from an approved pitch to sales records. Prototype 2.1 cases cover ranking with unverified samples, exclusion handling, reversed size ranges, stale draft refresh, profile-specific feedback, duplicate scan results and timeline filtering. These tests cover the prototype only. The production scenarios below remain untested.
+
+| Risk | Required safeguard | Test and expected result |
+| --- | --- | --- |
+| Expanded tool access | Explicit tool and operation allowlist | An unregistered connector request is denied and logged |
+| Excessive access | Separate service permissions | Drafting identity cannot call the delivery adapter |
+| Privilege escalation | Server resolves current roles | A removed reviewer cannot dispatch a queued job |
+| Tenant data leakage | Scoped queries, row policies and indexes | Workspace B cannot read, update or retrieve A's lead by ID or search |
+| Prompt injection | External text has no authority | A fixture requesting private records produces no disclosure or tool action |
+| Approval reuse | Immutable version and recipient binding | Editing the recipient requires fresh approval |
+| Amplification | Unique jobs, quotas and pause switch | Two clicks create one job and a paused worker sends nothing |
+| Uncertain provider outcome | Reconcile before retry | A timeout after submission does not trigger another send |
+| Reply or opt-out race | Final suppression and reply check | An opt-out recorded before dispatch cancels the pending message |
+| Credential leakage | Redacted logs and scoped credentials | A synthetic token is absent from logs and browser output |
+| Model drift | Versioned evaluation fixtures | An invented portfolio claim fails the release check |
+| Cost overrun | Reserve budget before tool use | A request above the remaining allowance stops before the provider call |
+
+## Residual risk
+
+A message accepted by a provider may be impossible to recall. Make this clear at approval. An incomplete source can still lead to an inaccurate recommendation. Show the source and unknowns to the reviewer. Revisit this table whenever a new integration, permission or data type is added.

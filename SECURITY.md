@@ -1,0 +1,27 @@
+# Security and incident response
+
+The local demo binds to loopback. [Response headers](next.config.ts) restrict framing, form submissions and resource origins. Inline scripts and styles remain enabled for framework rendering. Development allows script evaluation. Never expose this build to real customer data. Browser state can be altered by the viewer and confers no authority. Settings can pause simulated agent runs and approvals and cap example runs. These browser controls and the recent activity list are demonstration features. They cannot enforce authorization or serve as a production audit log. Integration panels expose descriptions without credential inputs. The opt-out example is a UI demonstration. A live implementation still requires server-enforced suppression. Signal scans are manual and local. The simulation pause blocks scans, agent runs and approvals. Company activity descriptions omit message contents and meeting notes. Rating groups are local UI filters without identity enforcement. The production controls below and public reporting channel remain planned.
+
+## Access model
+
+- Owners manage membership, integrations, exports and billing. Require fresh authentication for sensitive changes.
+- Admins manage assigned campaigns and review drafts. They cannot grant themselves ownership.
+- Sales members work on assigned opportunities and prepare drafts. Sending requires a separate reviewer permission.
+- Use separate service identities for analysis and delivery. Record the owner, scope, expiry and revocation method for each. Grant short-lived access where supported. No agent may issue credentials or modify roles.
+
+## Before connecting real accounts
+
+Use minimum OAuth scopes, encrypted token storage and separate environments. Keep provider credentials server-side. Test rotation, revocation and disconnect. Verify webhook signatures and reject replayed events. If MCP is introduced, approve each tool explicitly, validate token audience and prohibit token passthrough.
+
+Apply row-level policies to all tenant tables. Test reads, writes, exports and background processing with two workspaces. Encrypt stored data and connections. Define retention and deletion schedules for each data type, including backups. Test restoration in isolation.
+
+Record actor, workspace, action, resource ID, policy version, decision, timestamp and correlation ID in access-controlled audit logs. Exclude raw emails, prompt contents and secrets. Alert on repeated denials, abnormal send volume and budget spikes.
+
+## Suspected incident
+
+1. Report privately to the project owner using time, affected workspace ID, event IDs and redacted evidence. Do not post customer data publicly.
+2. Pause affected jobs, isolate the integration and revoke exposed credentials. Preserve restricted evidence.
+3. Assess affected records, recipients and time window. Review applicable notification obligations with the responsible owner.
+4. Fix the cause, add a regression test and reconcile pending deliveries before controlled restart. Document impact and follow-up owners.
+
+Publish a monitored private reporting address before public beta. See [THREAT_MODEL.md](THREAT_MODEL.md).

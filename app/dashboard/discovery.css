@@ -1,0 +1,161 @@
+.disc {
+  overflow-wrap: anywhere;
+}
+.disc-tools,
+.disc-tools label,
+.disc-tools button,
+.disc-save,
+.disc-sources button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.disc-tools {
+  flex-wrap: wrap;
+  margin-bottom: 15px;
+}
+.disc-tools label,
+.disc-tools select,
+.disc-tools button,
+.disc-tag input,
+.disc-save,
+.disc-sources button {
+  border: 1px solid #dfdfeb;
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: white;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 42px;
+}
+.disc-tools label {
+  flex: 1 1 185px;
+  min-width: 0;
+}
+.disc-tools input {
+  width: 100%;
+  min-width: 0;
+}
+.disc-tools button:hover,
+.disc-save:hover,
+.disc-sources button:hover,
+.disc button[aria-pressed="true"]:not(.row) {
+  color: #5226c5;
+  background: #f2efff;
+  border-color: #c4b7f8;
+}
+.disc-tag input {
+  margin-left: 12px;
+  width: min(68%, 210px);
+}
+.disc .board article,
+.disc .board aside {
+  min-width: 0;
+}
+.disc .board h3 {
+  margin-top: 8px;
+}
+.disc .board .row {
+  display: block;
+  padding: 15px 16px;
+}
+.disc-list {
+  max-height: 870px;
+  overflow: auto;
+}
+.disc small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.disc .insight details,
+.disc-link {
+  color: #5226c5;
+  font-size: 13px;
+  margin-top: 8px;
+}
+.disc .insight details div,
+.disc .insight details p {
+  color: #404054;
+}
+.disc .insight summary {
+  font-weight: 600;
+}
+.disc .insight summary:hover,
+.disc-link:hover {
+  text-decoration: underline;
+}
+.disc .board textarea {
+  min-height: 310px;
+}
+.disc-sources {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.disc-sources button {
+  padding: 17px;
+  font-size: 14px;
+}
+.disc-sources b {
+  margin-left: auto;
+}
+.disc-sources svg,
+.disc-feed svg {
+  color: #6c3bff;
+}
+.disc-feed > p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.disc-feed button {
+  display: grid;
+  grid-template-columns: 24% 1fr auto;
+  gap: 16px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  padding: 17px 8px;
+  border-top: 1px solid var(--line);
+}
+.disc-feed button:hover {
+  background: #f5f2ff;
+}
+.disc-feed small {
+  display: block;
+  margin-top: 4px;
+}
+@media (max-width: 720px) {
+  .disc .disc-list {
+    max-height: 208px;
+  }
+  .disc .disc-tools label {
+    flex-basis: 100%;
+  }
+  .disc .disc-tools input,
+  .disc .disc-tag input {
+    font-size: 16px;
+  }
+  .disc-sources {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+  }
+  .disc-sources button {
+    padding: 12px 8px;
+  }
+  .disc-feed button {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .disc-feed button span:nth-child(2) {
+    grid-column: 1/3;
+  }
+  .disc-feed button svg {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .disc .board textarea {
+    min-height: 380px;
+  }
+}

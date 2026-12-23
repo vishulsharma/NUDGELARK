@@ -1,0 +1,210 @@
+.intel {
+  --ink-purple: #5723cc;
+  display: grid;
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+
+.intel .intel-ribbon,
+.intel .intel-row,
+.intel .intel-actions,
+.intel .intel-chip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.intel .intel-ribbon,
+.intel .intel-row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.intel .intel-ribbon {
+  background: linear-gradient(105deg, #f1ecff, #fff 84%);
+  border-color: #e3dcfa;
+}
+.intel h2 {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.4px;
+}
+.intel p,
+.intel dt,
+.intel .intel-subtle {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.intel p {
+  margin-top: 5px;
+}
+.intel .intel-notice {
+  background: #e0f7ee;
+  border-radius: 9px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: #126444;
+}
+.intel .intel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 16px;
+}
+.intel .intel-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.intel .intel-tile p {
+  font-size: 14px;
+  white-space: pre-line;
+}
+.intel .intel-tile h2 {
+  font-size: 17px;
+}
+.intel .intel-tile dl {
+  display: grid;
+  gap: 12px;
+}
+.intel dd {
+  margin-top: 3px;
+  font-weight: 500;
+}
+.intel .intel-chip {
+  display: inline-flex;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 20px;
+  background: #f4f4f8;
+  font-size: 12px;
+  font-weight: 600;
+  color: #55586a;
+}
+.intel .intel-chip.verified {
+  background: #e3f7ef;
+  color: #186549;
+}
+.intel .intel-ico {
+  background: #f1edff;
+  color: var(--ink-purple);
+  border-radius: 10px;
+  padding: 10px;
+  box-sizing: content-box;
+}
+.intel .intel-tail {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.intel .intel-quiet,
+.intel .intel-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ink-purple);
+  font-weight: 600;
+  font-size: 13px;
+  padding: 8px;
+  border-radius: 8px;
+}
+.intel .intel-quiet:hover,
+.intel .intel-close:hover {
+  background: #f4f1fd;
+}
+.intel .intel-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  padding: 11px 14px;
+  background: white;
+  border: 1px solid #d5d6e1;
+  border-radius: 10px;
+}
+.intel .intel-search input {
+  color: #171723;
+  min-width: 0;
+  width: 100%;
+}
+.intel .intel-editor {
+  color: #171723;
+  width: min(490px, 92vw);
+  max-height: 88dvh;
+  border: 0;
+  padding: 0;
+  overscroll-behavior: contain;
+  border-radius: 16px;
+}
+.intel .intel-editor form {
+  padding: clamp(16px, 4vw, 26px);
+  display: grid;
+  gap: 16px;
+}
+.intel .intel-editor label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.intel .intel-editor input:not([type="checkbox"]),
+.intel .intel-editor textarea {
+  padding: 10px 12px;
+  border: 1px solid #d2d2df;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: normal;
+  min-width: 0;
+  width: 100%;
+}
+.intel .intel-editor textarea {
+  resize: vertical;
+  min-height: 105px;
+}
+.intel .intel-editor .intel-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: normal;
+}
+.intel .intel-check input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: var(--violet);
+}
+.intel .intel-error {
+  color: #a71636;
+}
+.intel .intel-actions {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.intel .intel-steps {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+}
+.intel .intel-steps span {
+  height: 4px;
+  border-radius: 99px;
+  background: #e9e9f3;
+  flex: 1;
+}
+.intel .intel-steps span.filled {
+  background: var(--violet);
+}
+@media (max-width: 720px) {
+  .intel .intel-editor input:not([type="checkbox"]),
+  .intel .intel-editor textarea,
+  .intel .intel-search input {
+    font-size: 16px;
+  }
+  .intel .surface {
+    padding: 17px;
+  }
+  .intel .intel-editor form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

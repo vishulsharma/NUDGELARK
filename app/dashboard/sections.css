@@ -1,0 +1,247 @@
+.ns {
+  --ns-line: #e3e6ef;
+  --ns-muted: #5c6477;
+  --ns-accent: #5530c7;
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+  color: #101014;
+  font:
+    14px/1.55 Arial,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.ns .ns-panel,
+.ns-list {
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--ns-line);
+  border-radius: 14px;
+  background: white;
+  min-width: 0;
+  box-shadow: 0 2px 4px #24294904;
+}
+.ns h2 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+.ns p,
+.ns small {
+  color: var(--ns-muted);
+  margin: 0;
+}
+.ns small {
+  display: block;
+  font-size: 13px;
+}
+.ns svg {
+  flex-shrink: 0;
+}
+.ns-grid,
+.ns-board,
+.ns-inbox {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+}
+.ns-board {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+}
+.ns-inbox {
+  grid-template-columns: minmax(235px, 1fr) minmax(0, 1.8fr);
+}
+.ns .ns-row,
+.ns summary,
+.ns-contact,
+.ns-lock,
+.ns-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ns .ns-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.ns summary {
+  cursor: pointer;
+  list-style: none;
+}
+.ns summary::-webkit-details-marker {
+  display: none;
+}
+.ns summary > svg {
+  margin-left: auto;
+}
+.ns details[open] summary > svg {
+  transform: rotate(180deg);
+}
+.ns details:hover {
+  border-color: #c8b8ff;
+}
+.ns-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  background: #f2eeff;
+  color: var(--ns-accent);
+  border-radius: 12px;
+  font-weight: bold;
+}
+.ns-detail {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ns-line);
+}
+.ns-detail b {
+  color: var(--ns-accent);
+}
+.ns-badge {
+  color: var(--ns-accent);
+  background: #f2eeff;
+  border-radius: 99px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: bold;
+}
+.ns-number {
+  color: var(--ns-accent);
+  font-size: 36px;
+  letter-spacing: -0.05em;
+  font-weight: bold;
+}
+.ns-stat {
+  margin: 24px 0;
+}
+.ns-track {
+  height: 12px;
+  margin-top: 8px;
+  border-radius: 8px;
+  background: #f0eef9;
+}
+.ns-track div {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #6c3bff, #9678ff);
+}
+.ns select,
+.ns textarea,
+.ns-search {
+  background: white;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid #cdd2e2;
+  max-width: 100%;
+}
+.ns select {
+  cursor: pointer;
+}
+.ns textarea {
+  display: block;
+  width: 100%;
+  min-height: 165px;
+  resize: vertical;
+  margin: 10px 0;
+}
+.ns-search input {
+  min-width: 0;
+  width: 100%;
+}
+.ns-search input::placeholder {
+  color: var(--ns-muted);
+}
+.ns .ns-contact {
+  padding: 14px 0;
+}
+.ns-contact + .ns-contact {
+  border-top: 1px solid var(--ns-line);
+}
+.ns-contact:first-child {
+  padding-top: 0;
+}
+.ns-contact:last-child {
+  padding-bottom: 0;
+}
+.ns-contact .ns-badge {
+  margin-left: auto;
+  flex: none;
+}
+.ns .ns-list {
+  padding: 6px;
+}
+.ns-list button {
+  text-align: left;
+  padding: 14px;
+  border-radius: 10px;
+  width: 100%;
+  cursor: pointer;
+  display: grid;
+  gap: 5px;
+}
+.ns-list button:hover {
+  background: #f7f8fc;
+}
+.ns-list button[aria-pressed="true"] {
+  background: #f2eeff;
+  color: var(--ns-accent);
+}
+.ns blockquote {
+  background: #f7f8fc;
+  padding: 16px;
+  border-radius: 12px;
+  margin: 24px 0;
+  font-size: 16px;
+}
+.ns .ns-lock {
+  display: flex;
+  gap: 8px;
+  color: var(--ns-accent);
+}
+.ns-column {
+  background: #eef0f7;
+  border-radius: 14px;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+.ns-column h2 {
+  font-size: 15px;
+}
+.ns-column .ns-row b {
+  font-size: 13px;
+  color: var(--ns-muted);
+}
+.ns-column select {
+  width: 100%;
+}
+.ns-price {
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.03em;
+  margin: 14px 0;
+}
+@media (max-width: 760px) {
+  .ns-inbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ns select,
+  .ns textarea,
+  .ns-search input {
+    font-size: 16px;
+  }
+  .ns-contact .ns-icon {
+    display: none;
+  }
+  .ns .ns-contact {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ns-list button {
+    padding: 10px;
+  }
+}

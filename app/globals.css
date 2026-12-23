@@ -1,0 +1,26 @@
+@import "tailwindcss";
+body {
+  font-family: Arial, sans-serif;
+  color: #101014;
+  background: white;
+}
+button,
+select,
+summary {
+  cursor: pointer;
+}
+button:disabled,
+select:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+:focus-visible {
+  outline: 3px solid #7545f9;
+  outline-offset: 3px;
+}
+dialog {
+  margin: auto;
+}
+dialog::backdrop {
+  background: #14103265;
+}
