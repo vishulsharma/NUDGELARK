@@ -6,7 +6,7 @@ This checklist applies to the Supabase-backed `/product` path. The `/dashboard` 
 
 - The hosted Nudgelark project has the product schema with row security. Local database tests exercise two workspaces, role denial, revocation, opportunity changes and audit protection.
 - Supabase accepted email sign-in requests, but a browser has not completed the Auth callback. The account and private workspace flow remain unverified.
-- The CI workflow is configured to run lint, typecheck, both database suites and the build without project credentials. It has not run on GitHub because the branch has not been pushed. The existing Playwright suite requires Microsoft Edge and covers the prototypes; it does not cover a hosted signed-in product flow.
+- The CI workflow runs lint, typecheck, both database suites and the build without project credentials. Its [Verify run](https://github.com/vishulsharma/NUDGELARK/actions/runs/51587731955) passed on `feat/lead-engine` at `82bc2d6`. The existing Playwright suite requires Microsoft Edge and covers the prototypes; it does not cover a hosted signed-in product flow.
 
 ## Before a pilot with real agency information
 

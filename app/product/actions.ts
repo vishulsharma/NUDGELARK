@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { productClient } from "../../server/product";
 import type { OpportunityFormState } from "./opportunity-state";
+import type { ProfileFormState } from "./profile-form-state";
 
 export async function sendSignIn(form: FormData) {
   const client = await productClient();
@@ -41,19 +42,29 @@ export async function createAgency(form: FormData) {
   redirect("/product?notice=agency-created");
 }
 
-export async function saveProfile(form: FormData) {
+export async function saveProfile(previous: ProfileFormState, form: FormData): Promise<ProfileFormState> {
   const client = await productClient();
   if (!client) redirect("/product?notice=configure");
   const { data: auth } = await client.auth.getUser();
   if (!auth.user) redirect("/product?notice=sign-in");
-  const services = String(form.get("services") ?? "").trim();
-  const target_customers = String(form.get("target_customers") ?? "").trim();
-  const minimum_budget_inr = Number(form.get("minimum_budget_inr"));
+  const services = value(form, "services");
+  const target_customers = value(form, "target_customers");
+  const budget = value(form, "minimum_budget_inr");
+  const minimum_budget_inr = Number(budget);
+  const attempted = {
+    attempt: Number.isSafeInteger(previous?.attempt) && previous.attempt >= 0 && previous.attempt < Number.MAX_SAFE_INTEGER
+      ? previous.attempt + 1 : 1,
+    values: {
+      services: services.slice(0, 500), target_customers: target_customers.slice(0, 1000),
+      minimum_budget_inr: budget.slice(0, 20),
+    },
+  };
   if (
     services.length > 500 || target_customers.length > 1000 ||
+    budget === "" ||
     !Number.isSafeInteger(minimum_budget_inr) ||
     minimum_budget_inr < 0 || minimum_budget_inr > 1_000_000_000
-  ) redirect("/product?notice=profile-invalid");
+  ) return { ...attempted, message: "Check the profile fields and budget amount." };
   const { data: memberships, error: membershipError } = await client
     .from("agency_memberships")
     .select("workspace_id, role")
@@ -67,7 +78,7 @@ export async function saveProfile(form: FormData) {
     .eq("workspace_id", memberships[0].workspace_id)
     .select("workspace_id")
     .single();
-  if (error || !data) redirect("/product?notice=save-error");
+  if (error || !data) return { ...attempted, message: "The profile could not be saved. Your entries are still here; try again." };
   redirect("/product?notice=saved");
 }
 

@@ -33,4 +33,4 @@ The initial customer segment is Indian web and marketing agencies with 2–20 st
 - Supabase accepted confirmation email requests, but browser callback and signed-in actions are not yet verified.
 - The profile timestamp now comes from a database trigger; its authenticated save path still needs browser verification. Opportunity creator references can be cleared on user deletion, but owner deletion behavior is still undefined.
 - Backup restoration, deletion, retention and abuse controls remain untested. Do not invite real customers or publish launch claims until the applicable gates pass.
-- GitHub push is deferred because the connected account does not have write access to `vishulsharma/NUDGELARK`; local commits are the current source of work.
+- The `feat/lead-engine` branch is pushed to GitHub at `82bc2d6`. The [Verify run](https://github.com/vishulsharma/NUDGELARK/actions/runs/51587731955) passed on that commit. No merge or public deployment is recorded.

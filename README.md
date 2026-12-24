@@ -1,6 +1,6 @@
 # Nudgelark
 
-Nudgelark helps small agencies spot requests for work, decide which ones fit their portfolio and prepare a reply for review.
+Nudgelark's real product path gives small agencies a private place to record permitted project briefs, review them and rate their relevance. A separate local demo explores portfolio matching and draft pitches using fictional data.
 
 **Status** — Nudgelark 2.2 alpha includes a separate local workspace. The 2.1.1 demo runs locally with Next.js, TypeScript and Tailwind CSS. The 17-module dashboard uses 32 fictional opportunities. All matching runs locally and every decision is simulated.
 

@@ -37,10 +37,10 @@ export default function Home() {
             <Brand />
           </Link>
           <a href="#workflow" className="lp-guide">
-            How it works
+            Explore demo workflow
           </a>
           <Link href="/product" className="lp-button lp-compact">
-            Agency workspace <ArrowRight size={16} aria-hidden />
+            Pilot workspace <ArrowRight size={16} aria-hidden />
           </Link>
         </nav>
       </header>
@@ -49,18 +49,18 @@ export default function Home() {
           <div className="lp-width">
             <div className="lp-copy">
               <h1>
-                Make better
+                Review project
                 <br />
-                <span>decisions.</span>
+                <span>opportunities.</span>
               </h1>
               <p>
-                Record permitted project briefs in a private workspace and
-                review opportunities with your team. Explore the demo to see
-                matching and pitch ideas.
+                Record permitted project briefs and rate their relevance with
+                your agency in a private workspace. The separate demo explores
+                matching and pitch ideas using sample data.
               </p>
               <div className="lp-actions">
                 <Link className="lp-button lp-primary" href="/product">
-                  Start agency workspace <ArrowRight size={19} aria-hidden />
+                  Open private pilot workspace <ArrowRight size={19} aria-hidden />
                 </Link>
                 <Link href="/dashboard">Explore the demo</Link>
               </div>

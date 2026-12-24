@@ -13,9 +13,12 @@ const reasons = [
   ["other", "Other"],
 ] as const;
 
-function RatingButton() {
+function RatingButton({ name }: { name: string }) {
   const { pending } = useFormStatus();
-  return <button type="submit" disabled={pending}>{pending ? "Saving…" : "Save rating"}</button>;
+  return <button type="submit" disabled={pending}
+    aria-label={`${pending ? "Saving" : "Save"} relevance rating for ${name}`}>
+    {pending ? "Saving…" : "Save rating"}
+  </button>;
 }
 
 export default function RatingForm({ id, name, initialRating, initialReason }: {
@@ -49,7 +52,7 @@ export default function RatingForm({ id, name, initialRating, initialReason }: {
           </select>
         </label>
       )}
-      <RatingButton />
+      <RatingButton name={name} />
     </form>
   );
 }

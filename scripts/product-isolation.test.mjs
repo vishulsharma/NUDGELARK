@@ -50,6 +50,10 @@ test("product workspace creation, isolation, and read-only membership", async ()
       new URL("../supabase/migrations/20261224051248_relevance_constraint_total.sql", import.meta.url),
       "utf8",
     ));
+    await db.exec(await readFile(
+      new URL("../supabase/migrations/20261224125110_account_workspace_presence.sql", import.meta.url),
+      "utf8",
+    ));
     await db.query("insert into auth.users values ($1),($2),($3),($4)", [north, west, viewer, editor]);
     const asUser = (user, work) => db.transaction(async (tx) => {
       await tx.exec("set local role authenticated");
@@ -63,6 +67,16 @@ test("product workspace creation, isolation, and read-only membership", async ()
       (await tx.query("select public.create_agency_workspace('West') as id")).rows[0].id,
     );
     assert.notEqual(createdNorth, createdWest);
+    assert.equal((await asUser(north, (tx) => tx.query(
+      "select public.account_has_workspace() as has_workspace",
+    ))).rows[0].has_workspace, true);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select public.account_has_workspace() as has_workspace",
+    ))).rows[0].has_workspace, false);
+    await assert.rejects(db.transaction(async (tx) => {
+      await tx.exec("set local role anon");
+      await tx.query("select public.account_has_workspace()");
+    }));
     await assert.rejects(db.transaction(async (tx) => {
       await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [north]);
       await tx.query(`insert into public.agency_opportunities
@@ -224,6 +238,9 @@ test("product workspace creation, isolation, and read-only membership", async ()
     await db.query("insert into public.agency_memberships values ($1,$2,'viewer',true)",
       [createdNorth, viewer]);
     assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select public.account_has_workspace() as has_workspace",
+    ))).rows[0].has_workspace, true);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
       "select * from public.agency_profiles where workspace_id=$1",
       [createdNorth],
     ))).rows.length, 1);
@@ -245,6 +262,9 @@ test("product workspace creation, isolation, and read-only membership", async ()
     ))).affectedRows, 0);
     await db.query("update public.agency_memberships set active=false where user_id=$1", [viewer]);
     assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select public.account_has_workspace() as has_workspace",
+    ))).rows[0].has_workspace, true);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
       "select * from public.agency_profiles where workspace_id=$1",
       [createdNorth],
     ))).rows.length, 0);
@@ -264,6 +284,16 @@ test("product workspace creation, isolation, and read-only membership", async ()
     await asUser(editor, (tx) => tx.query(
       "update public.agency_opportunities set relevance='not_relevant',rejection_reason='service_mismatch' where id=$1", [editorLead],
     ));
+    await db.query("update public.agency_memberships set active=false where user_id=$1", [editor]);
+    assert.equal((await asUser(editor, (tx) => tx.query(
+      "select * from public.agency_opportunities where id=$1", [editorLead],
+    ))).rows.length, 0);
+    assert.equal((await asUser(editor, (tx) => tx.query(
+      "update public.agency_opportunities set status='qualified' where id=$1", [editorLead],
+    ))).affectedRows, 0);
+    assert.equal((await asUser(editor, (tx) => tx.query(
+      "update public.agency_opportunities set relevance='relevant',rejection_reason=null where id=$1", [editorLead],
+    ))).affectedRows, 0);
     await db.query("delete from auth.users where id=$1", [editor]);
     const preserved = (await asUser(north, (tx) => tx.query(
       "select created_by,rated_by,relevance,rejection_reason from public.agency_opportunities where id=$1", [editorLead],

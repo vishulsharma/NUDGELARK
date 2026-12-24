@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { productClient, productConfigured } from "../../server/product";
-import { createAgency, reviewOpportunity, saveProfile, sendSignIn, signOut } from "./actions";
+import { createAgency, reviewOpportunity, sendSignIn, signOut } from "./actions";
 import OpportunityForm from "./opportunity-form";
+import ProfileForm from "./profile-form";
 import RatingForm from "./rating-form";
 import "./product.css";
 
@@ -53,20 +54,29 @@ export default async function Product({ searchParams }: {
   const client = await productClient();
   const { data: auth } = client ? await client.auth.getUser() : { data: { user: null } };
   const user = auth.user;
-  const { data: memberships } = user && client
+  const { data: memberships, error: membershipError } = user && client
     ? await client.from("agency_memberships")
         .select("workspace_id, role")
         .eq("user_id", user.id).eq("active", true)
-    : { data: null };
+    : { data: null, error: null };
   const member = memberships?.length === 1 ? memberships[0] : null;
+  const { data: hasWorkspace, error: workspaceCheckError } = user && client &&
+    !membershipError && memberships?.length === 0
+    ? await client.rpc("account_has_workspace")
+    : { data: null, error: null };
+  const membershipUnavailable = Boolean(user && (
+    membershipError || !Array.isArray(memberships) || memberships.length > 1 ||
+    (memberships.length === 0 &&
+      (workspaceCheckError || typeof hasWorkspace !== "boolean"))));
+  const accessRemoved = memberships?.length === 0 && hasWorkspace === true;
   const { data: workspace } = member && client
     ? await client.from("agency_workspaces").select("name").eq("id", member.workspace_id).single()
     : { data: null };
-  const { data: profile } = member && client
+  const { data: profile, error: profileError } = member && client
     ? await client.from("agency_profiles")
         .select("services, target_customers, minimum_budget_inr")
         .eq("workspace_id", member.workspace_id).single()
-    : { data: null };
+    : { data: null, error: null };
   const { data: opportunities, error: opportunitiesError } = member && client
     ? await client.from("agency_opportunities")
         .select("id, company, title, service, brief, source_reference, permission_basis, status, relevance, rejection_reason, rated_at, captured_at")
@@ -120,7 +130,15 @@ export default async function Product({ searchParams }: {
         ) : (
           <>
             <div className="product-identity"><span>Signed in as {user.email}</span><form action={signOut}><button type="submit">Sign out</button></form></div>
-            {!member ? (
+            {membershipUnavailable ? (
+              <section className="product-card"><h2>Workspace unavailable</h2>
+                <p role="alert">We could not check your workspace access. Reload this page to retry. If this continues, contact support.</p>
+              </section>
+            ) : accessRemoved ? (
+              <section className="product-card"><h2>Workspace access removed</h2>
+                <p role="alert">Your access to this agency was removed. Sign out or ask the agency owner for access.</p>
+              </section>
+            ) : !member ? (
               <section className="product-card"><h2>Create your agency</h2>
                 <p>Your account will own this workspace.</p>
                 <form action={createAgency}>
@@ -130,7 +148,11 @@ export default async function Product({ searchParams }: {
               </section>
             ) : (
               <>
-                <section className="product-card"><h2>Agency profile</h2>
+                {profileError || !profile ? (
+                  <section className="product-card"><h2>Agency profile unavailable</h2>
+                    <p role="alert">We could not load your saved agency profile. Reload this page to retry before editing it.</p>
+                  </section>
+                ) : <section className="product-card"><h2>Agency profile</h2>
                   <p>These details are saved for your workspace. They are not shared with prospects.</p>
                   {member.role === "viewer" ? (
                     <dl className="product-profile-readonly">
@@ -139,14 +161,11 @@ export default async function Product({ searchParams }: {
                       <div><dt>Minimum project budget</dt><dd>₹{new Intl.NumberFormat("en-IN").format(profile?.minimum_budget_inr ?? 0)}</dd></div>
                     </dl>
                   ) : (
-                    <form action={saveProfile}>
-                      <label>Services<textarea name="services" maxLength={500} defaultValue={profile?.services ?? ""} placeholder="For example: Shopify storefronts, Webflow sites" /></label>
-                      <label>Target customers<textarea name="target_customers" maxLength={1000} defaultValue={profile?.target_customers ?? ""} placeholder="Describe the businesses you serve" /></label>
-                      <label>Minimum project budget (₹)<input name="minimum_budget_inr" type="number" min="0" max="1000000000" step="1" defaultValue={profile?.minimum_budget_inr ?? 0} required /></label>
-                      <button type="submit">Save profile</button>
-                    </form>
+                    <ProfileForm key={member.workspace_id} services={profile.services}
+                      targetCustomers={profile.target_customers}
+                      minimumBudget={profile.minimum_budget_inr} />
                   )}
-                </section>
+                </section>}
                 {member.role !== "viewer" && (
                   <section className="product-card"><h2>Add an opportunity</h2>
                     <p>Record a brief you received or have permission to evaluate. No source is fetched and nothing is sent.</p>
