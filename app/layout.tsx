@@ -1,9 +1,9 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Nudgelark | Agency opportunity finder",
+  title: "Nudgelark | Agency opportunity review",
   description:
-    "Review fictional project briefs and prepare a tailored pitch in a local demo.",
+    "Record permitted project briefs in a private agency workspace and review opportunities with your team.",
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {

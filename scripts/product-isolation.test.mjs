@@ -6,6 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 const north = "20000000-0000-4000-8000-000000000011";
 const west = "20000000-0000-4000-8000-000000000012";
 const viewer = "20000000-0000-4000-8000-000000000013";
+const editor = "20000000-0000-4000-8000-000000000014";
 
 test("product workspace creation, isolation, and read-only membership", async () => {
   const db = new PGlite();
@@ -33,7 +34,15 @@ test("product workspace creation, isolation, and read-only membership", async ()
       new URL("../supabase/migrations/20261223181910_product_audit.sql", import.meta.url),
       "utf8",
     ));
-    await db.query("insert into auth.users values ($1),($2),($3)", [north, west, viewer]);
+    await db.exec(await readFile(
+      new URL("../supabase/migrations/20261224045849_profile_timestamp.sql", import.meta.url),
+      "utf8",
+    ));
+    await db.exec(await readFile(
+      new URL("../supabase/migrations/20261224050010_preserve_opportunities_on_member_deletion.sql", import.meta.url),
+      "utf8",
+    ));
+    await db.query("insert into auth.users values ($1),($2),($3),($4)", [north, west, viewer, editor]);
     const asUser = (user, work) => db.transaction(async (tx) => {
       await tx.exec("set local role authenticated");
       await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [user]);
@@ -88,14 +97,36 @@ test("product workspace creation, isolation, and read-only membership", async ()
     ]);
     await assert.rejects(asUser(north, (tx) =>
       tx.query("select public.create_agency_workspace('Second')")));
+    await db.query(
+      "update public.agency_profiles set updated_at='2000-01-01' where workspace_id=$1",
+      [createdNorth],
+    );
+    assert.equal((await asUser(north, (tx) => tx.query(
+      `update public.agency_profiles
+       set services='Shopify', target_customers='Retailers', minimum_budget_inr=100000
+       where workspace_id=$1 returning workspace_id`,
+      [createdNorth],
+    ))).rows.length, 1);
+    const updatedProfile = (await asUser(north, (tx) => tx.query(
+      "select services, target_customers, minimum_budget_inr, updated_at from public.agency_profiles where workspace_id=$1",
+      [createdNorth],
+    ))).rows[0];
+    assert.equal(updatedProfile.services, "Shopify");
+    assert.equal(updatedProfile.target_customers, "Retailers");
+    assert.equal(updatedProfile.minimum_budget_inr, 100000);
+    assert.ok(new Date(updatedProfile.updated_at) > new Date("2000-01-01"));
     await asUser(north, (tx) => tx.query(
       "update public.agency_profiles set services='Shopify' where workspace_id=$1",
       [createdNorth],
     ));
-    assert.equal((await asUser(north, (tx) => tx.query(
-      "select services from public.agency_profiles where workspace_id=$1",
+    assert.equal(new Date((await asUser(north, (tx) => tx.query(
+      "select updated_at from public.agency_profiles where workspace_id=$1",
       [createdNorth],
-    ))).rows[0].services, "Shopify");
+    ))).rows[0].updated_at).getTime(), new Date(updatedProfile.updated_at).getTime());
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "update public.agency_profiles set updated_at=now() where workspace_id=$1",
+      [createdNorth],
+    )));
     assert.equal((await asUser(north, (tx) => tx.query(
       "select count(*)::int as count from public.agency_audit_events where action='profile.updated'",
     ))).rows[0].count, 1);
@@ -148,6 +179,25 @@ test("product workspace creation, isolation, and read-only membership", async ()
     assert.equal((await asUser(viewer, (tx) => tx.query(
       "select * from public.agency_opportunities where id=$1", [lead],
     ))).rows.length, 0);
+    await db.query("insert into public.agency_memberships values ($1,$2,'editor',true)",
+      [createdNorth, editor]);
+    const editorLead = (await asUser(editor, (tx) => tx.query(
+      `insert into public.agency_opportunities
+       (workspace_id,company,title,service,brief,source_reference,permission_basis)
+       values ($1,'Pine Studio','Website refresh','Web design',
+       'We need a refreshed website before launch.',
+       'Brief received directly','direct_request') returning id`,
+      [createdNorth],
+    ))).rows[0].id;
+    await db.query("delete from auth.users where id=$1", [editor]);
+    const preserved = (await asUser(north, (tx) => tx.query(
+      "select created_by from public.agency_opportunities where id=$1", [editorLead],
+    ))).rows;
+    assert.equal(preserved.length, 1);
+    assert.equal(preserved[0].created_by, null);
+    assert.equal((await db.query(
+      "select count(*)::int as count from public.agency_memberships where user_id=$1", [editor],
+    )).rows[0].count, 0);
   } finally {
     await db.close();
   }

@@ -110,5 +110,7 @@ Use invented examples throughout. No external calls or real recipients are neede
 | What can go wrong and how do we test it? | [THREAT_MODEL.md](THREAT_MODEL.md) |
 | What may the AI do? | [AI_POLICY.md](AI_POLICY.md) |
 | What ships first? | [ROADMAP.md](ROADMAP.md) |
+| What is the current production sequence? | [PRODUCTION_PLAN.md](PRODUCTION_PLAN.md) |
+| What blocks a pilot release? | [PRODUCT_RELEASE.md](PRODUCT_RELEASE.md) |
 
 The first audience is Indian web and marketing agencies with 2–20 staff. This is a hypothesis for customer interviews. Brand clearance, pricing and demand remain open.

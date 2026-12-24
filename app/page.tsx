@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  ArrowDown,
   FilePenLine,
   ScanSearch,
   ShieldCheck,
@@ -40,8 +39,8 @@ export default function Home() {
           <a href="#workflow" className="lp-guide">
             How it works
           </a>
-          <Link href="/dashboard" className="lp-button lp-compact">
-            Open dashboard <ArrowRight size={16} aria-hidden />
+          <Link href="/product" className="lp-button lp-compact">
+            Agency workspace <ArrowRight size={16} aria-hidden />
           </Link>
         </nav>
       </header>
@@ -50,25 +49,24 @@ export default function Home() {
           <div className="lp-width">
             <div className="lp-copy">
               <h1>
-                Your AI sales
+                Make better
                 <br />
-                <span>workforce.</span>
+                <span>decisions.</span>
               </h1>
               <p>
-                Find buyers who need your agency’s skills. Match their briefs to
-                your portfolio and craft a pitch that speaks to their project.
+                Record permitted project briefs in a private workspace and
+                review opportunities with your team. Explore the demo to see
+                matching and pitch ideas.
               </p>
               <div className="lp-actions">
-                <Link className="lp-button lp-primary" href="/dashboard">
-                  Try the demo <ArrowRight size={19} aria-hidden />
+                <Link className="lp-button lp-primary" href="/product">
+                  Start agency workspace <ArrowRight size={19} aria-hidden />
                 </Link>
-                <a href="#workflow">
-                  How it works <ArrowDown size={17} aria-hidden />
-                </a>
+                <Link href="/dashboard">Explore the demo</Link>
               </div>
               <div className="lp-note">
                 <ShieldCheck size={16} aria-hidden />
-                Sample data only. No sign-up or live outreach.
+                Workspace uses email sign-in. The demo uses sample data and sends nothing.
               </div>
             </div>
             <Lark />
@@ -79,7 +77,7 @@ export default function Home() {
           id="workflow"
           aria-labelledby="workflow-heading"
         >
-          <h2 id="workflow-heading">From brief to pitch</h2>
+          <h2 id="workflow-heading">Explore the demo workflow</h2>
           <ol>
             {steps.map(({ icon: Icon, title, text }, i) => (
               <li key={title}>
@@ -96,7 +94,7 @@ export default function Home() {
       </main>
       <footer className="lp-width">
         <Brand />
-        <span>This local demo uses preset suggestions. Nothing is sent.</span>
+        <span>The workspace saves your entries. The demo uses sample data. No outreach is sent.</span>
       </footer>
     </div>
   );

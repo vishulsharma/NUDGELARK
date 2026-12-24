@@ -62,7 +62,7 @@ export async function saveProfile(form: FormData) {
       !["owner", "editor"].includes(memberships[0].role))
     redirect("/product?notice=access-denied");
   const { data, error } = await client.from("agency_profiles")
-    .update({ services, target_customers, minimum_budget_inr, updated_at: new Date().toISOString() })
+    .update({ services, target_customers, minimum_budget_inr })
     .eq("workspace_id", memberships[0].workspace_id)
     .select("workspace_id")
     .single();

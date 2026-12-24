@@ -4,14 +4,18 @@ import { createAgency, reviewOpportunity, saveOpportunity, saveProfile, sendSign
 import "./product.css";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Agency workspace | Nudgelark" };
+export const metadata = {
+  title: "Agency workspace | Nudgelark",
+  description: "Private agency workspace for recording and reviewing permitted project opportunities.",
+  robots: { index: false, follow: false },
+};
 
 const notices: Record<string, string> = {
   configure: "Set the Supabase and site URL environment variables to enable this workspace.",
   email: "Enter a valid email address.",
   "mail-error": "We could not send a sign-in link. Try again shortly.",
   "mail-rate-limit": "Too many sign-in links were requested. Use the most recent email already sent, or wait before requesting another.",
-  "check-email": "Check your email for a sign-in link.",
+  "check-email": "Check your inbox for a one-time email from Supabase Auth. First-time sign-ins may be titled “Confirm your email address.” Open the link in this browser.",
   "link-invalid": "This sign-in link is invalid or expired. Request another one.",
   "sign-in": "Sign in to continue.",
   "agency-name": "Enter an agency name between 2 and 100 characters.",
@@ -89,7 +93,7 @@ export default async function Product({ searchParams }: {
           </section>
         ) : !user ? (
           <section className="product-card"><h2>Sign in</h2>
-            <p>We will email you a one-time sign-in link.</p>
+            <p>We will email a one-time link. For a new account, the message may be titled “Confirm your email address.” Open it in this browser.</p>
             <form action={sendSignIn}>
               <label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
               <button type="submit">Send sign-in link</button>
@@ -110,12 +114,20 @@ export default async function Product({ searchParams }: {
               <>
                 <section className="product-card"><h2>Agency profile</h2>
                   <p>These details are saved for your workspace. They are not shared with prospects.</p>
-                  <form action={saveProfile}>
-                    <label>Services<textarea name="services" maxLength={500} defaultValue={profile?.services ?? ""} placeholder="For example: Shopify storefronts, Webflow sites" /></label>
-                    <label>Target customers<textarea name="target_customers" maxLength={1000} defaultValue={profile?.target_customers ?? ""} placeholder="Describe the businesses you serve" /></label>
-                    <label>Minimum project budget (₹)<input name="minimum_budget_inr" type="number" min="0" max="1000000000" step="1" defaultValue={profile?.minimum_budget_inr ?? 0} required /></label>
-                    {member.role !== "viewer" && <button type="submit">Save profile</button>}
-                  </form>
+                  {member.role === "viewer" ? (
+                    <dl className="product-profile-readonly">
+                      <div><dt>Services</dt><dd>{profile?.services || "Not set"}</dd></div>
+                      <div><dt>Target customers</dt><dd>{profile?.target_customers || "Not set"}</dd></div>
+                      <div><dt>Minimum project budget</dt><dd>₹{new Intl.NumberFormat("en-IN").format(profile?.minimum_budget_inr ?? 0)}</dd></div>
+                    </dl>
+                  ) : (
+                    <form action={saveProfile}>
+                      <label>Services<textarea name="services" maxLength={500} defaultValue={profile?.services ?? ""} placeholder="For example: Shopify storefronts, Webflow sites" /></label>
+                      <label>Target customers<textarea name="target_customers" maxLength={1000} defaultValue={profile?.target_customers ?? ""} placeholder="Describe the businesses you serve" /></label>
+                      <label>Minimum project budget (₹)<input name="minimum_budget_inr" type="number" min="0" max="1000000000" step="1" defaultValue={profile?.minimum_budget_inr ?? 0} required /></label>
+                      <button type="submit">Save profile</button>
+                    </form>
+                  )}
                 </section>
                 {member.role !== "viewer" && (
                   <section className="product-card"><h2>Add an opportunity</h2>
@@ -148,7 +160,7 @@ export default async function Product({ searchParams }: {
                       <article key={lead.id}>
                         <div className="product-lead-head"><div><strong>{lead.company}</strong><h3>{lead.title}</h3></div><span>{lead.status}</span></div>
                         <p>{lead.service} · Added {new Date(lead.captured_at).toLocaleDateString("en-IN")}</p>
-                        <details><summary>Read brief and source</summary><p>{lead.brief}</p><p>Source: {lead.source_reference}</p><p>Permission: {lead.permission_basis.replaceAll("_", " ")}</p></details>
+                        <details><summary aria-label={`Read brief and source for ${lead.company}: ${lead.title}`}>Read brief and source</summary><p>{lead.brief}</p><p>Source: {lead.source_reference}</p><p>Permission: {lead.permission_basis.replaceAll("_", " ")}</p></details>
                         {member.role !== "viewer" && (
                           <form action={reviewOpportunity} className="product-review">
                             <input type="hidden" name="id" value={lead.id} />
@@ -156,7 +168,7 @@ export default async function Product({ searchParams }: {
                               <option value="new">New</option><option value="reviewing">Reviewing</option>
                               <option value="qualified">Qualified</option><option value="archived">Archived</option>
                             </select></label>
-                            <button type="submit">Update</button>
+                            <button type="submit" aria-label={`Update review status for ${lead.company}: ${lead.title}`}>Update</button>
                           </form>
                         )}
                       </article>
