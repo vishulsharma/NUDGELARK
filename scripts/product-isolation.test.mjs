@@ -51,7 +51,7 @@ test("product workspace creation, isolation, and read-only membership", async ()
       "utf8",
     ));
     await db.exec(await readFile(
-      new URL("../supabase/migrations/20261224125110_account_workspace_presence.sql", import.meta.url),
+      new URL("../supabase/migrations/20261224172727_account_workspace_presence.sql", import.meta.url),
       "utf8",
     ));
     await db.query("insert into auth.users values ($1),($2),($3),($4)", [north, west, viewer, editor]);
