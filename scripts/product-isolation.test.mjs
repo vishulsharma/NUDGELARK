@@ -42,6 +42,14 @@ test("product workspace creation, isolation, and read-only membership", async ()
       new URL("../supabase/migrations/20261224050010_preserve_opportunities_on_member_deletion.sql", import.meta.url),
       "utf8",
     ));
+    await db.exec(await readFile(
+      new URL("../supabase/migrations/20261224051038_relevance_feedback.sql", import.meta.url),
+      "utf8",
+    ));
+    await db.exec(await readFile(
+      new URL("../supabase/migrations/20261224051248_relevance_constraint_total.sql", import.meta.url),
+      "utf8",
+    ));
     await db.query("insert into auth.users values ($1),($2),($3),($4)", [north, west, viewer, editor]);
     const asUser = (user, work) => db.transaction(async (tx) => {
       await tx.exec("set local role authenticated");
@@ -55,6 +63,15 @@ test("product workspace creation, isolation, and read-only membership", async ()
       (await tx.query("select public.create_agency_workspace('West') as id")).rows[0].id,
     );
     assert.notEqual(createdNorth, createdWest);
+    await assert.rejects(db.transaction(async (tx) => {
+      await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [north]);
+      await tx.query(`insert into public.agency_opportunities
+        (workspace_id,company,title,service,brief,source_reference,permission_basis,rated_at)
+        values ($1,'Invalid Agency','Malformed rating','Web design',
+          'A malformed record must fail the rating constraint.',
+          'Direct request','direct_request',now())`, [createdNorth]);
+    }), (error) => error.code === "23514" &&
+      error.constraint === "agency_opportunities_relevance_check");
     assert.deepEqual((await asUser(north, (tx) => tx.query(
       "select action from public.agency_audit_events order by id",
     ))).rows.map((row) => row.action), ["workspace.created"]);
@@ -69,11 +86,17 @@ test("product workspace creation, isolation, and read-only membership", async ()
     assert.equal((await asUser(north, (tx) => tx.query(
       "select status from public.agency_opportunities where id=$1", [lead],
     ))).rows[0].status, "new");
+    assert.equal((await asUser(north, (tx) => tx.query(
+      "select relevance from public.agency_opportunities where id=$1", [lead],
+    ))).rows[0].relevance, null);
     assert.equal((await asUser(west, (tx) => tx.query(
       "select * from public.agency_opportunities where id=$1", [lead],
     ))).rows.length, 0);
     assert.equal((await asUser(west, (tx) => tx.query(
       "update public.agency_opportunities set status='qualified' where id=$1", [lead],
+    ))).affectedRows, 0);
+    assert.equal((await asUser(west, (tx) => tx.query(
+      "update public.agency_opportunities set relevance='relevant' where id=$1", [lead],
     ))).affectedRows, 0);
     await assert.rejects(asUser(west, (tx) => tx.query(
       `insert into public.agency_opportunities
@@ -131,6 +154,52 @@ test("product workspace creation, isolation, and read-only membership", async ()
       "select count(*)::int as count from public.agency_audit_events where action='profile.updated'",
     ))).rows[0].count, 1);
     await assert.rejects(asUser(north, (tx) => tx.query(
+      "update public.agency_opportunities set relevance='not_relevant' where id=$1", [lead],
+    )));
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "update public.agency_opportunities set relevance='not_relevant',rejection_reason='unlisted' where id=$1", [lead],
+    )));
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "update public.agency_opportunities set relevance='relevant',rejection_reason='other' where id=$1", [lead],
+    )));
+    await asUser(north, (tx) => tx.query(
+      "update public.agency_opportunities set relevance='not_relevant',rejection_reason='budget_mismatch' where id=$1", [lead],
+    ));
+    const firstRating = (await asUser(north, (tx) => tx.query(
+      "select relevance,rejection_reason,rated_by,rated_at from public.agency_opportunities where id=$1", [lead],
+    ))).rows[0];
+    assert.equal(firstRating.relevance, "not_relevant");
+    assert.equal(firstRating.rejection_reason, "budget_mismatch");
+    assert.equal(firstRating.rated_by, north);
+    assert.ok(firstRating.rated_at);
+    await asUser(north, (tx) => tx.query(
+      "update public.agency_opportunities set relevance='not_relevant',rejection_reason='budget_mismatch' where id=$1", [lead],
+    ));
+    assert.equal(new Date((await asUser(north, (tx) => tx.query(
+      "select rated_at from public.agency_opportunities where id=$1", [lead],
+    ))).rows[0].rated_at).getTime(), new Date(firstRating.rated_at).getTime());
+    assert.equal((await asUser(north, (tx) => tx.query(
+      "select count(*)::int as count from public.agency_audit_events where action='opportunity.rated'",
+    ))).rows[0].count, 1);
+    await asUser(north, (tx) => tx.query(
+      "update public.agency_opportunities set relevance='relevant',rejection_reason=null where id=$1", [lead],
+    ));
+    assert.deepEqual((await asUser(north, (tx) => tx.query(
+      "select previous_relevance,next_relevance,previous_rejection_reason,next_rejection_reason from public.agency_audit_events where action='opportunity.rated' order by id",
+    ))).rows.map((row) => [row.previous_relevance, row.next_relevance, row.previous_rejection_reason, row.next_rejection_reason]), [
+      [null, "not_relevant", null, "budget_mismatch"],
+      ["not_relevant", "relevant", "budget_mismatch", null],
+    ]);
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "update public.agency_opportunities set relevance=null where id=$1", [lead],
+    )));
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "update public.agency_opportunities set rated_at=now() where id=$1", [lead],
+    )));
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "update public.agency_opportunities set rated_by=$2 where id=$1", [lead, west],
+    )));
+    await assert.rejects(asUser(north, (tx) => tx.query(
       "insert into public.agency_audit_events(workspace_id,actor_id,action,resource_id) values ($1,$2,'profile.updated',$1)",
       [createdNorth, north],
     )));
@@ -171,6 +240,9 @@ test("product workspace creation, isolation, and read-only membership", async ()
     assert.equal((await asUser(viewer, (tx) => tx.query(
       "update public.agency_opportunities set status='archived' where id=$1", [lead],
     ))).affectedRows, 0);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "update public.agency_opportunities set relevance='not_relevant',rejection_reason='other' where id=$1", [lead],
+    ))).affectedRows, 0);
     await db.query("update public.agency_memberships set active=false where user_id=$1", [viewer]);
     assert.equal((await asUser(viewer, (tx) => tx.query(
       "select * from public.agency_profiles where workspace_id=$1",
@@ -189,12 +261,29 @@ test("product workspace creation, isolation, and read-only membership", async ()
        'Brief received directly','direct_request') returning id`,
       [createdNorth],
     ))).rows[0].id;
+    await asUser(editor, (tx) => tx.query(
+      "update public.agency_opportunities set relevance='not_relevant',rejection_reason='service_mismatch' where id=$1", [editorLead],
+    ));
     await db.query("delete from auth.users where id=$1", [editor]);
     const preserved = (await asUser(north, (tx) => tx.query(
-      "select created_by from public.agency_opportunities where id=$1", [editorLead],
+      "select created_by,rated_by,relevance,rejection_reason from public.agency_opportunities where id=$1", [editorLead],
     ))).rows;
     assert.equal(preserved.length, 1);
     assert.equal(preserved[0].created_by, null);
+    assert.equal(preserved[0].rated_by, null);
+    assert.equal(preserved[0].relevance, "not_relevant");
+    assert.equal(preserved[0].rejection_reason, "service_mismatch");
+    assert.deepEqual((await asUser(north, (tx) => tx.query(
+      `select count(*)::int as reviewed,
+        count(*) filter (where relevance='relevant')::int as relevant,
+        count(*) filter (where relevance='not_relevant')::int as not_relevant
+       from public.agency_opportunities where workspace_id=$1 and relevance is not null`,
+      [createdNorth],
+    ))).rows[0], { reviewed: 2, relevant: 1, not_relevant: 1 });
+    assert.deepEqual((await asUser(west, (tx) => tx.query(
+      `select count(*)::int as reviewed from public.agency_opportunities
+       where relevance is not null`,
+    ))).rows[0], { reviewed: 0 });
     assert.equal((await db.query(
       "select count(*)::int as count from public.agency_memberships where user_id=$1", [editor],
     )).rows[0].count, 0);

@@ -6,12 +6,12 @@ This checklist applies to the Supabase-backed `/product` path. The `/dashboard` 
 
 - The hosted Nudgelark project has the product schema with row security. Local database tests exercise two workspaces, role denial, revocation, opportunity changes and audit protection.
 - Supabase accepted email sign-in requests, but a browser has not completed the Auth callback. The account and private workspace flow remain unverified.
-- The CI workflow runs lint, typecheck, both database suites and the build without project credentials. The existing Playwright suite requires Microsoft Edge and covers the prototypes; it does not cover a hosted signed-in product flow.
+- The CI workflow is configured to run lint, typecheck, both database suites and the build without project credentials. It has not run on GitHub because the branch has not been pushed. The existing Playwright suite requires Microsoft Edge and covers the prototypes; it does not cover a hosted signed-in product flow.
 
 ## Before a pilot with real agency information
 
 1. Verify the deployed HTTPS origin, Supabase Auth site URL and exact `/product/auth/callback` allowlist entry. Complete sign-in, sign-out, expired-link and resend-limit checks in a browser.
-2. Create two pilot workspaces with test accounts. Confirm that each can create a profile and opportunity, change review status and see its own audit history. Verify that an editor cannot see another workspace and a viewer cannot edit. Revoke a member and verify access ends immediately.
+2. Create two pilot workspaces with test accounts. Confirm that each can create a profile and opportunity, change review status, rate relevance with a reason, see workspace counts and its own audit history. Verify that an editor cannot see another workspace and a viewer cannot edit. Revoke a member and verify access ends immediately.
 3. Define and test owner deletion, workspace deletion, retention and export for profiles, opportunities, audit rows and backups. A local database test confirms an editor's opportunities survive user deletion, but the hosted deletion flow is unverified. Restore a backup into an isolated environment and verify data and policies there before relying on recovery.
 4. Configure monitored transactional email, abuse limits and sender authentication. Check delivery and bounce behavior with test inboxes. Avoid sending outreach from this product path.
 5. Run CI on the exact commit and review the migration sequence against the hosted project. Check Supabase security, performance and health advisories. Record any accepted exception with its reason and expiry.
@@ -20,7 +20,7 @@ This checklist applies to the Supabase-backed `/product` path. The `/dashboard` 
 ## Monitoring during a pilot
 
 - Watch Auth failure and email rate-limit counts, server errors, failed database actions and unexpected denials. Keep secrets, links, raw briefs and personal details out of logs.
-- Check audit event volume against successful mutations and investigate gaps. The current events cover workspace creation, profile edits, opportunity additions and review changes only.
+- Check audit event volume against successful mutations and investigate gaps. The current events cover workspace creation, profile edits, opportunity additions, review changes and relevance ratings.
 - Review storage growth and backup success on a schedule. Record who responds to alerts and how quickly.
 
 ## Rollback

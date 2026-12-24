@@ -6,7 +6,7 @@ Nudgelark helps small agencies spot requests for work, decide which ones fit the
 
 ## Real product foundation
 
-`/product` is the first production path. It uses Supabase email sign-in, an authenticated agency workspace, a private agency profile, and manually entered opportunities. Team members with edit access can record a brief, its source reference and permission basis, then change its review status. Database triggers record those changes in an owner-only activity log without copying brief or profile text. This path stores user-entered information in Supabase. It does not fetch sources, run AI or send outreach. The `/dashboard` and `/workspace` routes remain local prototypes.
+`/product` is the first production path. It uses Supabase email sign-in, an authenticated agency workspace, a private agency profile, and manually entered opportunities. Team members with edit access can record a brief, its source reference and permission basis, change its review status, and give one current relevance rating with a fixed rejection reason. The workspace shows relevant and rated counts; database triggers record changes in an owner-only activity log without copying brief or profile text. Failed opportunity saves keep entered values. This path stores user-entered information in Supabase. It does not fetch sources, run AI or send outreach. The `/dashboard` and `/workspace` routes remain local prototypes.
 
 The production migrations in `supabase/migrations` were applied to the Nudgelark Supabase project (`nipgmxkvfahiatqpefav`, Mumbai). The schema under `supabase/local` belongs only to the prototype and must not be pushed to the hosted project. The Cloud workspace has an ignored `.env.local` with the project URL, publishable key and local site URL. Other environments need these variables:
 
@@ -18,7 +18,7 @@ NUDGELARK_SITE_URL=http://127.0.0.1:3000
 
 The project owner configured Supabase Auth's site URL as `http://127.0.0.1:3000` and allowed `http://127.0.0.1:3000/product/auth/callback` as a redirect URL. The browser callback remains unverified. Replace the site URL with the exact deployed origin when hosting and allow its `/product/auth/callback` path. Configure an email provider and rate limits before opening sign-in to the public. Do not put a service role key in this app or environment. The publishable key is intended for the browser; database row policies enforce access.
 
-Start the app and visit `/product`. Enter an email, open its one-time link, create the agency, save the profile, then add an opportunity from a source you may use. The permission basis is a user attestation, not a platform verification. Owners can inspect the 20 most recent activity events. To check database isolation locally run `pnpm test:product-db`. Supabase has accepted email requests, but the callback, data deletion, retention and backup behavior must be verified before launch.
+Start the app and visit `/product`. Enter an email, open its one-time link, create the agency, save the profile, then add and rate an opportunity from a source you may use. The permission basis is a user attestation, not a platform verification. Owners can inspect the 20 most recent activity events. To check database isolation locally run `pnpm test:product-db`. Supabase has accepted email requests, but the callback, signed-in rating flow, data deletion, retention and backup behavior must be verified before launch.
 
 ## Start here
 
@@ -112,5 +112,6 @@ Use invented examples throughout. No external calls or real recipients are neede
 | What ships first? | [ROADMAP.md](ROADMAP.md) |
 | What is the current production sequence? | [PRODUCTION_PLAN.md](PRODUCTION_PLAN.md) |
 | What blocks a pilot release? | [PRODUCT_RELEASE.md](PRODUCT_RELEASE.md) |
+| How will founders evaluate the pilot? | [PILOT_PLAYBOOK.md](PILOT_PLAYBOOK.md) |
 
 The first audience is Indian web and marketing agencies with 2–20 staff. This is a hypothesis for customer interviews. Brand clearance, pricing and demand remain open.

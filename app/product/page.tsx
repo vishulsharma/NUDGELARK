@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { productClient, productConfigured } from "../../server/product";
-import { createAgency, reviewOpportunity, saveOpportunity, saveProfile, sendSignIn, signOut } from "./actions";
+import { createAgency, reviewOpportunity, saveProfile, sendSignIn, signOut } from "./actions";
+import OpportunityForm from "./opportunity-form";
+import RatingForm from "./rating-form";
 import "./product.css";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +33,9 @@ const notices: Record<string, string> = {
   "review-invalid": "Choose a valid review status.",
   "review-error": "The review status could not be updated.",
   "review-saved": "Review status updated.",
+  "rating-invalid": "Choose a relevance rating and a reason when it is not relevant.",
+  "rating-error": "The relevance rating could not be saved. Try again.",
+  "rating-saved": "Relevance rating saved.",
 };
 
 const auditLabels: Record<string, string> = {
@@ -38,6 +43,7 @@ const auditLabels: Record<string, string> = {
   "profile.updated": "Agency profile updated",
   "opportunity.created": "Opportunity added",
   "opportunity.reviewed": "Opportunity review changed",
+  "opportunity.rated": "Opportunity relevance rated",
 };
 
 export default async function Product({ searchParams }: {
@@ -63,13 +69,21 @@ export default async function Product({ searchParams }: {
     : { data: null };
   const { data: opportunities, error: opportunitiesError } = member && client
     ? await client.from("agency_opportunities")
-        .select("id, company, title, service, brief, source_reference, permission_basis, status, captured_at")
+        .select("id, company, title, service, brief, source_reference, permission_basis, status, relevance, rejection_reason, rated_at, captured_at")
         .eq("workspace_id", member.workspace_id)
         .order("captured_at", { ascending: false }).limit(50)
     : { data: null, error: null };
+  const [reviewedResult, relevantResult] = member && client
+    ? await Promise.all([
+        client.from("agency_opportunities").select("id", { count: "exact", head: true })
+          .eq("workspace_id", member.workspace_id).not("relevance", "is", null),
+        client.from("agency_opportunities").select("id", { count: "exact", head: true })
+          .eq("workspace_id", member.workspace_id).eq("relevance", "relevant"),
+      ])
+    : [{ count: null, error: null }, { count: null, error: null }];
   const { data: auditEvents, error: auditError } = member?.role === "owner" && client
     ? await client.from("agency_audit_events")
-        .select("id, actor_id, action, previous_status, next_status, occurred_at")
+        .select("id, actor_id, action, previous_status, next_status, previous_relevance, next_relevance, next_rejection_reason, occurred_at")
         .eq("workspace_id", member.workspace_id)
         .order("occurred_at", { ascending: false })
         .order("id", { ascending: false }).limit(20)
@@ -94,10 +108,14 @@ export default async function Product({ searchParams }: {
         ) : !user ? (
           <section className="product-card"><h2>Sign in</h2>
             <p>We will email a one-time link. For a new account, the message may be titled “Confirm your email address.” Open it in this browser.</p>
-            <form action={sendSignIn}>
-              <label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-              <button type="submit">Send sign-in link</button>
-            </form>
+            {notice === "check-email" ? (
+              <p>Check your inbox and spam folder. To request a new link later, <Link href="/product">return to sign in</Link>.</p>
+            ) : (
+              <form action={sendSignIn}>
+                <label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
+                <button type="submit">Send sign-in link</button>
+              </form>
+            )}
           </section>
         ) : (
           <>
@@ -132,27 +150,15 @@ export default async function Product({ searchParams }: {
                 {member.role !== "viewer" && (
                   <section className="product-card"><h2>Add an opportunity</h2>
                     <p>Record a brief you received or have permission to evaluate. No source is fetched and nothing is sent.</p>
-                    <form action={saveOpportunity}>
-                      <label>Company<input name="company" minLength={2} maxLength={120} required /></label>
-                      <label>Project title<input name="title" minLength={2} maxLength={160} required /></label>
-                      <label>Service needed<input name="service" minLength={2} maxLength={100} required /></label>
-                      <label>Project brief<textarea name="brief" minLength={20} maxLength={4000} required /></label>
-                      <label>Source reference<input name="source_reference" minLength={3} maxLength={1000} placeholder="Link or internal reference" required /></label>
-                      <label>Permission to use this source
-                        <select name="permission_basis" required defaultValue="">
-                          <option value="" disabled>Choose one</option>
-                          <option value="direct_request">Direct request to our agency</option>
-                          <option value="permitted_public_source">Public source permitting this use</option>
-                          <option value="authorized_other">Other authorized source</option>
-                        </select>
-                      </label>
-                      <label className="product-check"><input type="checkbox" name="permission_attested" value="yes" required />I confirm our agency may use this information for internal evaluation.</label>
-                      <button type="submit">Save opportunity</button>
-                    </form>
+                    <OpportunityForm />
                   </section>
                 )}
                 <section className="product-card"><h2>Opportunities</h2>
                   <p>Showing the 50 most recent entries. Briefs and source references are shown as entered by your team.</p>
+                  {!reviewedResult.error && !relevantResult.error && (
+                    <p><strong>{relevantResult.count ?? 0} relevant</strong> of {reviewedResult.count ?? 0} rated opportunities across this workspace{reviewedResult.count ? ` (${Math.round(100 * (relevantResult.count ?? 0) / reviewedResult.count)}%)` : ""}. Unrated entries are excluded.</p>
+                  )}
+                  {(reviewedResult.error || relevantResult.error) && <p role="alert">Rating counts could not be loaded.</p>}
                   {opportunitiesError && <p role="alert">Opportunities could not be loaded. Reload to retry.</p>}
                   {!opportunitiesError && !opportunities?.length && <p>No opportunities recorded yet.</p>}
                   <div className="product-leads">
@@ -160,17 +166,19 @@ export default async function Product({ searchParams }: {
                       <article key={lead.id}>
                         <div className="product-lead-head"><div><strong>{lead.company}</strong><h3>{lead.title}</h3></div><span>{lead.status}</span></div>
                         <p>{lead.service} · Added {new Date(lead.captured_at).toLocaleDateString("en-IN")}</p>
+                        <p>Relevance: {lead.relevance ? lead.relevance.replaceAll("_", " ") : "Not rated"}{lead.rejection_reason ? ` · ${lead.rejection_reason.replaceAll("_", " ")}` : ""}</p>
                         <details><summary aria-label={`Read brief and source for ${lead.company}: ${lead.title}`}>Read brief and source</summary><p>{lead.brief}</p><p>Source: {lead.source_reference}</p><p>Permission: {lead.permission_basis.replaceAll("_", " ")}</p></details>
                         {member.role !== "viewer" && (
-                          <form action={reviewOpportunity} className="product-review">
+                          <form action={reviewOpportunity} className="product-review" key={`${lead.id}:${lead.status}`}>
                             <input type="hidden" name="id" value={lead.id} />
-                            <label>Review status<select name="status" defaultValue={lead.status}>
+                            <label>Review status<select name="status" defaultValue={lead.status} aria-label={`Review status for ${lead.company}: ${lead.title}`}>
                               <option value="new">New</option><option value="reviewing">Reviewing</option>
                               <option value="qualified">Qualified</option><option value="archived">Archived</option>
                             </select></label>
                             <button type="submit" aria-label={`Update review status for ${lead.company}: ${lead.title}`}>Update</button>
                           </form>
                         )}
+                        {member.role !== "viewer" && <RatingForm key={`${lead.id}:${lead.relevance}:${lead.rejection_reason}`} id={lead.id} name={`${lead.company}: ${lead.title}`} initialRating={lead.relevance} initialReason={lead.rejection_reason} />}
                       </article>
                     ))}
                   </div>
@@ -186,6 +194,8 @@ export default async function Product({ searchParams }: {
                           <span>{auditLabels[event.action] ?? "Workspace changed"}</span>
                           {event.action === "opportunity.reviewed" &&
                             <span> · {event.previous_status} → {event.next_status}</span>}
+                          {event.action === "opportunity.rated" &&
+                            <span> · {event.previous_relevance?.replaceAll("_", " ") ?? "unrated"} → {event.next_relevance?.replaceAll("_", " ")}{event.next_rejection_reason ? ` (${event.next_rejection_reason.replaceAll("_", " ")})` : ""}</span>}
                           <small>{event.actor_id === user.id ? "You" : "Team member"} · {new Date(event.occurred_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })} IST</small>
                         </li>
                       ))}
