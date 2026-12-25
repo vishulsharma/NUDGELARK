@@ -46,3 +46,7 @@ The product does not currently execute a live provider. Content-only draft
 approvals are invalidated permanently when the reviewer's membership epoch
 changes; historical decisions are retained. Hosted concurrency, billing
 reconciliation and a separately authorized dispatch identity remain open.
+
+## Changes to buyer and business evidence
+
+Only an active owner or editor may record buyer needs. A matching service is eligible for internal review only. Evidence expiry and permission checks do not prove accuracy or consent. Changing profile facts or the saved ICP rotates the workspace draft context. Existing unbound proposals need regeneration and owner review. Cancelled jobs stay cancelled and ambiguous outcomes require reconciliation. See [release gates and recovery](docs/INTEGRATION.md).

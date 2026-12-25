@@ -24,6 +24,7 @@ export type LeadDraftVersion = {
   reviewed_at: string | null;
   review_expires_at: string | null;
   review_is_current: boolean;
+  context_is_current: boolean;
 };
 
 const reviewStatuses = [
@@ -65,7 +66,7 @@ function DraftReview({ draft, company, role, qualified, asOf }: {
   const permissionCurrent = current(draft.permission_expires_at, asOf);
   const reviewed = draft.review_decision !== null;
   const approved = draft.review_decision === "approved";
-  const reviewCurrent = approved && draft.review_is_current && current(draft.review_expires_at, asOf) && permissionCurrent && qualified;
+  const reviewCurrent = approved && draft.context_is_current && draft.review_is_current && current(draft.review_expires_at, asOf) && permissionCurrent && qualified;
   return <details className="product-match">
     <summary>{channel} draft · Version {draft.version} · {draft.mock ? "Synthetic proposal" : "Proposal"}</summary>
     {draft.mock && <p><strong>Synthetic fixture — never send.</strong></p>}
@@ -82,14 +83,15 @@ function DraftReview({ draft, company, role, qualified, asOf }: {
       <strong>{item.label}:</strong> {item.text}
       <p>Source: {item.source_reference}</p>
     </li>)}</ul>
+    {!draft.context_is_current && <p><strong>Business context changed or unavailable.</strong> Generate a new proposal using the current agency profile and customer criteria before review.</p>}
     {reviewed ? <p><strong>Content decision:</strong> {approved ? (reviewCurrent ? "Approved for content only" : "Previous approval is no longer current") : "Rejected"}
       {draft.reviewed_at && ` · Reviewed ${dateLabel(draft.reviewed_at)}`}
       {draft.review_expires_at && ` · Expires ${dateLabel(draft.review_expires_at)}`}
       . New versions need a new review.</p>
-      : !permissionCurrent ? <p>Source permission expired. This draft cannot be approved.</p>
+      : !draft.context_is_current ? null : !permissionCurrent ? <p>Source permission expired. This draft cannot be approved.</p>
         : !qualified ? <p>Lead is no longer qualified. This draft cannot be approved.</p>
           : <p>Awaiting owner review.</p>}
-    {!reviewed && role === "owner" && <>
+    {!reviewed && draft.context_is_current && role === "owner" && <>
       <form action={reviewLeadDraft} className="product-handoff">
         <input type="hidden" name="draft_id" value={draft.id} />
         <label>Content decision for {company} · {channel} v{draft.version}

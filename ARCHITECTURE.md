@@ -62,3 +62,7 @@ versions with owner content-review metadata bound to the reviewer's membership
 epoch; they are not delivery approvals.
 See [the AI/CRM handoff](docs/AI-CRM-HANDOFF.md) for the exact boundaries,
 migration and Member 4 integration contract.
+
+## Authenticated buyer review
+
+The [service review migration](supabase/migrations/20261225131000_service_opportunities.sql) stores one immutable snapshot per opportunity revision. The newest snapshot alone supplies open services for matching. A database trigger rechecks source, role, qualification and current open work before a manual opportunity enters CRM. CSV leads use a separate review path. The [outcomes query](supabase/migrations/20261225132000_product_outcomes.sql) computes counts for the signed-in member through caller row policies in one database statement.

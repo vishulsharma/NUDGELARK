@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { productClient } from "../../server/product";
-import { endOfIstDay } from "../../server/source-input";
+import { endOfIstDay, observedInstant } from "../../server/source-input";
 
 export async function recordSignal(form: FormData) {
   const field = (name: string) => {
@@ -24,10 +24,11 @@ export async function recordSignal(form: FormData) {
   const evidence = field("evidence_reference");
   const recordId = field("source_record_id");
   const permission = field("permission_reference");
+  const observed = observedInstant(field("observed_at"));
   const expiry = endOfIstDay(field("expiry"));
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(leadId) ||
     !["hiring", "news", "website"].includes(kind) || !headline || !evidence || !recordId ||
-    !permission || !expiry || Date.parse(expiry) <= Date.now()) redirect("/product?notice=signal-invalid");
+    !permission || !observed || !expiry || Date.parse(expiry) <= Date.now()) redirect("/product?notice=signal-invalid");
 
   const { error } = await client.from("agency_signals").insert({
     workspace_id: role.workspace_id,
@@ -39,7 +40,7 @@ export async function recordSignal(form: FormData) {
     source_record_id: recordId,
     permission_reference: permission,
     permission_expires_at: expiry,
-    observed_at: new Date().toISOString(),
+    observed_at: observed,
     expires_at: expiry,
   });
   if (error) redirect(error.code === "23505" ? "/product?notice=signal-duplicate" : "/product?notice=signal-error");

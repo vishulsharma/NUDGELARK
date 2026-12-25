@@ -21,8 +21,8 @@ test("invalid callback codes never reach Auth and return uncached local redirect
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "public-test-key";
   try {
-    for (const query of ["", `?code=${"x".repeat(2049)}`]) {
-      const request = new NextRequest(`http://127.0.0.1:3000/product/auth/callback${query}`);
+    for (const query of ["", "?code=one&code=two", `?code=${"x".repeat(2049)}`]) {
+      const request = new NextRequest(`http://127.0.0.1:3000/product/auth/callback${query}`, { headers: { host: "127.0.0.1:3000" } });
       const response = await GET(request);
       assert.equal(response.status, 307);
       assert.equal(response.headers.get("location"),
@@ -30,6 +30,10 @@ test("invalid callback codes never reach Auth and return uncached local redirect
       assert.equal(response.headers.get("cache-control"), "private, no-store");
       assert.equal(response.headers.get("set-cookie"), null);
     }
+    const wrongOrigin = await GET(new NextRequest("http://127.0.0.1:3000/product/auth/callback?code=synthetic", { headers: { host: "wrong.example.test" } }));
+    assert.equal(wrongOrigin.headers.get("location"), "http://127.0.0.1:3000/product?notice=link-invalid");
+    assert.equal(wrongOrigin.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(wrongOrigin.headers.get("set-cookie"), null);
   } finally {
     if (original.site === undefined) delete process.env.NUDGELARK_SITE_URL;
     else process.env.NUDGELARK_SITE_URL = original.site;

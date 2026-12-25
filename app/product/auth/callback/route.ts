@@ -9,9 +9,15 @@ export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const response = NextResponse.redirect(new URL("/product", origin));
   response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
   const code = url.searchParams.get("code");
   const invalidLocation = new URL("/product?notice=link-invalid", origin).toString();
-  if (!code || code.length > 2048) {
+  // NextRequest rewrites loopback IPs to localhost. Compare the original
+  // HTTP authority to the configured site and never redirect to a request host.
+  const site = new URL(origin);
+  const host = request.headers.get("host")?.toLowerCase();
+  if (host !== site.host || url.protocol !== site.protocol ||
+      url.searchParams.getAll("code").length !== 1 || !code || code.length > 2048) {
     response.headers.set("Location", invalidLocation);
     return response;
   }

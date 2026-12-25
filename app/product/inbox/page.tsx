@@ -32,7 +32,7 @@ export default async function InboxPage() {
   const owner = role === "owner";
   const modelEnabled = owner && inboxAIConfigured(workspace);
   const [leads, messages] = await Promise.all([
-    client.from("agency_leads").select("id,company,contact_email").eq("workspace_id", workspace).eq("mock", true).order("company").limit(25),
+    client.from("agency_leads").select("id,company,contact_email").eq("workspace_id", workspace).eq("mock", true).not("contact_email", "is", null).gt("permission_expires_at", new Date().toISOString()).order("company").limit(25),
     client.from("agency_inbox_messages").select("id,body,intent,rule_code,created_at").eq("workspace_id", workspace).order("created_at", { ascending: false }).limit(25),
   ]);
   if (leads.error || messages.error) return <Shell><section className="product-card"><p>Inbox data unavailable. Verify that the offline inbox migration is applied.</p></section></Shell>;
@@ -51,7 +51,7 @@ export default async function InboxPage() {
         <label>Received at (ISO timestamp)<InboxText name="received_at" initial={new Date().toISOString()} maxLength={35} /></label>
         <label>Reply text<InboxText name="body" multiline maxLength={4000} /></label>
         <button type="submit">Record and classify</button><p className="inbox-help">For another event, reload to get a new receipt ID and received time.</p>
-      </InboxForm> : <p>Import a synthetic lead from the workspace first.</p>}
+      </InboxForm> : <p>Import an active synthetic lead with a fixture address first.</p>}
     </section>
     <section className="product-card"><h2>Recent replies</h2><p>Latest 25 recorded synthetic messages. English rule-based classifications are starting points for review, not verified consent.</p>
       {!messages.data?.length && <p>No synthetic replies recorded.</p>}

@@ -49,3 +49,7 @@ Fixed email and manual social draft templates use only current lead company
 and service evidence, persist the exact proposal and require owner content
 review. Review is not authorization to send; see
 [the handoff](docs/AI-CRM-HANDOFF.md).
+
+## Current scope of a proposal
+
+For manual and registered-source opportunities, match only services confirmed open in the latest permitted, unexpired review. Never infer ongoing need from the original brief after a buyer update. The current imported-lead template and score use a different record type. A material change to the workspace profile or saved ICP invalidates prior imported-lead proposals even when the original facts are later restored. A new proposal requires a new human decision.

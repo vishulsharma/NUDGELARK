@@ -27,6 +27,29 @@ Planning estimates are illustrative and depend on volume, license and existing s
 
 Place secrets in the gitignored local environment or an approved secret manager, never in chat, code, fixtures, or Git.
 
+## Current integration record
+
+The [production integration matrix](INTEGRATION.md) supersedes the historical branch notes below. The first integration check runs entirely on synthetic data. An owner should be able to create an agency, save business facts, import a customer pattern, accept a scheduled fixture signal and inspect the original citation. A synthetic discovery lead can have a reviewed proposal but cannot become a durable CRM deal. A permitted CSV lead can enter CRM by explicit decision. Source access never establishes contact permission.
+
+A manual signal requires the actual observation time in UTC. Date parsing rejects future and impossible values. Recent lead search, status filters and ordering operate on the latest 25 authorized records. Search terms remain in the current view. A new manual or registered-source opportunity starts with unknown buyer needs. The newest evidence controls matching and CRM eligibility at the service level. A website marked filled stays out of matching when only SEO remains open.
+
+| Check | Scope |
+| --- | --- |
+| `pnpm.cmd peers check` and `pnpm.cmd audit --json` | Dependency consistency and advisory counts |
+| `pnpm.cmd lint` and `pnpm.cmd typecheck` | Source checks |
+| `pnpm.cmd test:db` and `pnpm.cmd test:product-db` | Local and product workspace isolation |
+| `node --test --test-concurrency=2 scripts/*.test.mjs` | All Node suites including migration, restore, model and mail policy |
+| `pnpm.cmd build` | Next.js production build before browser suites |
+| `pnpm.cmd test --workers=1 --output=test-results/demo` | Desktop and mobile prototypes |
+| `pnpm.cmd exec playwright test --config playwright.ai-crm.config.ts` | Workspace creation, profile, ICP, shortlisting, qualification, review, CRM, outcomes, inbox and logout |
+| `pnpm.cmd exec playwright test --config playwright.discovery.config.ts` | CSV replay and due fixture handoff |
+
+### Local verification results
+
+All commands above passed on Windows with Node 26.15.1 and pnpm 11.25.0. The dependency audit reported zero advisories. Both database scripts passed. The full Node run passed 48/48 including the two database checks. The production build passed. Edge passed 36/36 prototype cases on desktop and mobile, followed by 4/4 AI/CRM and 2/2 discovery scenarios on the updated product build. The signed-in suites use loopback Auth and REST fixtures with all 28 migrations applied to disposable PGlite. The callback test caught loopback host normalization. The CRM test exposed a signal timestamp failure. Both were fixed and rerun.
+
+No live identity provider, model, discovery feed, email verification, mailbox, billing or hosting environment was used. Hosted restore, simultaneous database connections, real inbox acceptance and end-to-end provider checks remain unverified. The standard CI environment targets Node 24.
+
 ## Release record
 
 - Foundation at discovery commit 24593f4 passed CI and local two-tenant tests. The real browser sign-in flow remains unverified.

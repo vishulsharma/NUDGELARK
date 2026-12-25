@@ -4,6 +4,10 @@ Nudgelark is building an AI outbound workspace for B2B agencies. The authenticat
 
 **Status** — Nudgelark 2.2 alpha includes a separate local workspace. The 2.1.1 demo runs locally with Next.js, TypeScript and Tailwind CSS. The 17-module dashboard uses 32 fictional opportunities. All matching runs locally and every decision is simulated.
 
+## Integration status
+
+See the [pilot gap matrix and recovery guide](docs/INTEGRATION.md) for the current branch. Use the authenticated product for customer profiles, permitted CSV leads, manual service reviews, draft review, CRM and current lead outcomes. The offline shortlist and offline inbox use fictional records. Check [the plan](docs/PLAN.md) for the local verification commands. External integrations require separate approval.
+
 ## Real product foundation
 
 `/product` is the first production path. It uses Supabase email sign-in, an authenticated agency workspace, a private agency profile, and manually entered opportunities. Team members with edit access can record a brief, its source reference and permission basis, change its review status, and give one current relevance rating with a fixed rejection reason. The workspace shows relevant and rated counts; database triggers record changes in an owner-only activity log without copying brief or profile text. Failed opportunity saves keep entered values. This path stores user-entered information in Supabase. It does not fetch sources, run AI or send outreach. The `/dashboard` and `/workspace` routes remain local prototypes.

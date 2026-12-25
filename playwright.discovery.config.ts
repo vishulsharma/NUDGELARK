@@ -6,6 +6,7 @@ const fixture = "http://127.0.0.1:3148";
 export default defineConfig({
   testDir: "./tests",
   testMatch: "product-discovery.spec.ts",
+  outputDir: "test-results/discovery",
   timeout: 90000,
   workers: 1,
   use: { baseURL: site, channel: "msedge", serviceWorkers: "block" },

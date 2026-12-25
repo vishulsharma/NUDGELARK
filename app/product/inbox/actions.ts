@@ -40,8 +40,8 @@ export async function ingestReply(_previous: InboxState, form: FormData): Promis
       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/.test(received) || !Number.isFinite(Date.parse(received)))
     return invalid("Provide a synthetic lead, unique receipt ID, ISO timestamp with timezone and 1–4,000 characters of fictional reply text.");
   const { data, error } = await ctx.client.from("agency_leads").select("contact_email")
-    .eq("workspace_id", ctx.workspace).eq("id", lead).eq("mock", true).maybeSingle();
-  if (error || !data) return invalid("Synthetic lead unavailable.");
+    .eq("workspace_id", ctx.workspace).eq("id", lead).eq("mock", true).gt("permission_expires_at", new Date().toISOString()).maybeSingle();
+  if (error || !data?.contact_email) return invalid("Synthetic lead unavailable.");
   const result = await ctx.client.rpc("record_offline_inbox_message", { lead_id: lead, message_id: event,
     sender: data.contact_email, received_at: received, body });
   return result.error ? invalid("Reply not recorded. Check the receipt ID, synthetic address and workspace access. An existing ID must match the original content exactly.")

@@ -29,22 +29,25 @@ function asUser(user, run) {
 }
 
 const identities = new Map();
-for (const name of ["north", "south", "mock"]) {
+for (const name of ["north", "south", "mock", "discovery", "newcomer"]) {
   const user = {
     id: randomUUID(), email: name + "@fixture.example.test", aud: "authenticated",
     role: "authenticated", app_metadata: {}, user_metadata: {},
     created_at: new Date().toISOString(),
   };
   await db.query("insert into auth.users values ($1)", [user.id]);
+  identities.set(user.email, user);
+  if (name === "newcomer") continue;
   const { rows: [{ workspace_id }] } = await asUser(user, tx => tx.query("select public.create_agency_workspace($1) as workspace_id", [
     name[0].toUpperCase() + name.slice(1) + " Test Agency",
   ]));
-  const evidence = { version: 1, dimensions: { industries: [], regions: [], services: [{ value: "Design", count: 3 }], size_bands: [] } };
+  const service = name === "discovery" ? "Website redesign" : "Design";
+  const evidence = { version: 1, dimensions: { industries: [], regions: [], services: [{ value: service, count: 3 }], size_bands: [] } };
   await asUser(user, async tx => {
-    await tx.query("update public.agency_profiles set services='Design' where workspace_id=$1", [workspace_id]);
-    await tx.query("insert into public.agency_icps(workspace_id, name, services, sample_size, source_evidence) values($1,'Design customer profile','Design',3,$2)", [workspace_id, JSON.stringify(evidence)]);
+    await tx.query("update public.agency_profiles set services=$2 where workspace_id=$1", [workspace_id, service]);
+    await tx.query("insert into public.agency_icps(workspace_id, name, services, sample_size, source_evidence) values($1,$2,$3,3,$4)",
+      [workspace_id, service + " customer profile", service, JSON.stringify(evidence)]);
   });
-  identities.set(user.email, user);
 }
 
 const codes = new Map();
@@ -77,6 +80,18 @@ async function rest(user, req, url, reply) {
   if (req.method === "POST" && url.pathname.startsWith("/rest/v1/rpc/")) {
     const body = await readJson(req);
     const calls = {
+      create_deal_from_opportunity: ["select public.create_deal_from_opportunity($1) as result", [body.opportunity_id]],
+      record_offline_inbox_message: ["select public.record_offline_inbox_message($1,$2,$3,$4,$5) as result",
+        [body.lead_id,body.message_id,body.sender,body.received_at,body.body]],
+      save_offline_inbox_response: ["select public.save_offline_inbox_response($1,$2,$3,$4,$5,$6) as result",
+        [body.message_id,body.previous_id,body.request_id,body.template_key,body.subject,body.body]],
+      review_offline_inbox_response: ["select public.review_offline_inbox_response($1,$2,$3,$4,$5) as result",
+        [body.draft_id,body.recipient_email,body.subject,body.body,body.decision]],
+      account_has_workspace: ["select public.account_has_workspace() as result", []],
+      create_agency_workspace: ["select public.create_agency_workspace($1) as result", [body.workspace_name]],
+      product_outcomes: ["select public.product_outcomes() as result", []],
+      opportunity_service_reviews: ["select coalesce(json_agg(r), '[]') as result from public.opportunity_service_reviews($1::uuid[]) r", [body.ids]],
+      record_service_review: ["select public.record_service_review($1,$2,$3,$4,$5,$6::jsonb) as result", [body.target_id,body.expected_revision,body.evidence,body.checked_at,body.expires_at,JSON.stringify(body.items)]],
       save_offline_discovery_brief: ["select public.save_offline_discovery_brief($1,$2) as result", [body.target_service, body.target_freshness]],
       set_offline_discovery_enabled: ["select public.set_offline_discovery_enabled($1) as result", [body.target_enabled]],
       run_due_offline_discovery: ["select public.run_due_offline_discovery() as result", []],
@@ -90,6 +105,26 @@ async function rest(user, req, url, reply) {
     const [sql, parameters] = calls[table];
     const { rows } = await asUser(user, tx => tx.query(sql, parameters));
     return reply(200, rows[0].result);
+  }
+  if (req.method === "POST" && table === "agency_opportunities") {
+    const b = await readJson(req);
+    return read("insert into public.agency_opportunities(workspace_id,company,title,service,brief,source_reference,permission_basis) values($1,$2,$3,$4,$5,$6,$7) returning id",
+      [b.workspace_id,b.company,b.title,b.service,b.brief,b.source_reference,b.permission_basis]);
+  }
+  if (req.method === "PATCH" && table === "agency_opportunities") {
+    const b = await readJson(req);
+    return read("update public.agency_opportunities set status=$1 where workspace_id=$2 and id=$3 returning id",
+      [b.status,workspace,eq("id")]);
+  }
+  if (req.method === "PATCH" && table === "agency_profiles") {
+    const body = await readJson(req);
+    return read("update public.agency_profiles set services=$2,target_customers=$3,minimum_budget_inr=$4 where workspace_id=$1 returning workspace_id",
+      [workspace,body.services,body.target_customers,body.minimum_budget_inr]);
+  }
+  if (req.method === "POST" && table === "agency_icps") {
+    const body = await readJson(req);
+    return read("insert into public.agency_icps(workspace_id,name,industries,regions,services,size_bands,sample_size,source_evidence) values($1,$2,$3,$4,$5,$6,$7,$8) returning workspace_id",
+      [body.workspace_id,body.name,body.industries,body.regions,body.services,body.size_bands,body.sample_size,JSON.stringify(body.source_evidence)]);
   }
   if (req.method === "POST" && table === "agency_leads") {
     const input = await readJson(req);
@@ -131,6 +166,10 @@ async function rest(user, req, url, reply) {
     return reply(200, null, { "content-range": "*/0" });
   if (req.method !== "GET") return reply(404, { message: "Unsupported fixture method" });
   const queries = {
+    agency_inbox_messages: ["select * from public.agency_inbox_messages where workspace_id=$1 and ($2::uuid is null or id=$2) order by created_at desc limit 25", [workspace, eq("id")]],
+    agency_mail_replies: ["select * from public.agency_mail_replies where workspace_id=$1 and id=any($2::uuid[])", [workspace,list("id")]],
+    agency_current_inbox_response_drafts: ["select * from public.agency_current_inbox_response_drafts where workspace_id=$1 and message_id=any($2::uuid[])", [workspace,list("message_id")]],
+    agency_inbox_opt_out_reviews: ["select * from public.agency_inbox_opt_out_reviews where workspace_id=$1 and message_id=any($2::uuid[]) order by reviewed_at desc", [workspace,list("message_id")]],
     agency_memberships: ["select workspace_id, role from public.agency_memberships where user_id=$1 and active", [url.searchParams.get("user_id")?.slice(3)]],
     agency_workspaces: ["select name from public.agency_workspaces where id=$1", [url.searchParams.get("id")?.slice(3)]],
     agency_profiles: ["select workspace_id, services, target_customers, minimum_budget_inr from public.agency_profiles where workspace_id=$1", [workspace]],
@@ -140,8 +179,9 @@ async function rest(user, req, url, reply) {
         and ($2::timestamptz is null or permission_expires_at>$2)
         and ($3::uuid is null or id=$3) and ($4::uuid[] is null or id=any($4))
         and ($5::text is null or source_kind=$5) and ($6::text is null or provider_record_id=$6)
+        and ($7::boolean is null or mock=$7) and (not $8::boolean or contact_email is not null)
         order by created_at desc limit 25`,
-      [workspace, gt("permission_expires_at"), eq("id"), list("id"), eq("source_kind"), eq("provider_record_id")],
+      [workspace, gt("permission_expires_at"), eq("id"), list("id"), eq("source_kind"), eq("provider_record_id"), eq("mock"), url.searchParams.get("contact_email")==="not.is.null"],
     ],
     agency_lead_reviews: ["select * from public.agency_lead_reviews where workspace_id=$1 and lead_id=any($2::uuid[])", [workspace, list("lead_id")]],
     agency_deals: [`select * from public.agency_deals where workspace_id=$1
@@ -220,6 +260,10 @@ createServer(async (req, res) => {
     }
     const user = sessions.get(req.headers.authorization?.replace(/^Bearer /, ""));
     if (!user) return reply(401, { message: "Fixture session required" });
+    if (url.pathname === "/auth/v1/logout" && req.method === "POST") {
+      sessions.delete(req.headers.authorization.replace(/^Bearer /, ""));
+      return reply(204, null);
+    }
     if (url.pathname === "/auth/v1/user") return reply(200, user);
     if (url.pathname.startsWith("/rest/v1/")) return await rest(user, req, url, reply);
     return reply(404, { message: "Unknown fixture route" });

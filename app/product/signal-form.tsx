@@ -11,6 +11,7 @@ export default function SignalForm({ leads }: { leads: { id: string; company: st
         <option value="hiring">Hiring</option><option value="news">Company news</option><option value="website">Website update</option>
       </select></label>
       <label>Observed fact<input name="headline" required minLength={5} maxLength={300} /></label>
+      <label>Observed at (UTC)<input type="datetime-local" name="observed_at" required /></label>
       <label>Evidence reference<input name="evidence_reference" required minLength={3} maxLength={1000} /></label>
       <label>Source item ID<input name="source_record_id" required minLength={3} maxLength={120} /></label>
       <label>Permission reference<input name="permission_reference" required minLength={3} maxLength={500} /></label>

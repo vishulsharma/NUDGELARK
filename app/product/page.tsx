@@ -1,3 +1,6 @@
+import { ServiceReview, readServiceReviews } from "./service-review";
+import { LeadBrowser } from "./lead-browser";
+import { Outcomes } from "./outcomes";
 import Link from "next/link";
 import { productClient, productConfigured } from "../../server/product";
 import { matchLead } from "../../server/lead-matching";
@@ -33,7 +36,7 @@ const notices: Record<string, string> = {
   "discovery-error": "Discovery could not complete. Reload to check your access and the signal’s freshness.",
   "icp-saved": "Customer profile saved.",
   "signal-saved": "Signal recorded.",
-  "signal-invalid": "Check the signal fields and use a future expiry.",
+  "signal-invalid": "Check the signal fields. Use an observation time in the past and a future expiry.",
   "signal-duplicate": "That source item is already recorded.",
   "signal-error": "The signal could not be recorded. Check lead access and source expiry.",
   configure: "Set the Supabase and site URL environment variables to enable this workspace.",
@@ -127,7 +130,7 @@ export default async function Product({ searchParams }: {
   const asOf = new Date(sourceAsOf).toISOString();
   const { data: importedLeads, error: importedLeadsError } = member && client
     ? await client.from("agency_leads")
-      .select("workspace_id, id, company, domain, service, brief, mock, verification_status, permission_expires_at, source_reference")
+      .select("workspace_id, id, company, domain, service, brief, mock, verification_status, verification_checked_at, permission_expires_at, source_reference")
       .eq("workspace_id", member.workspace_id).gt("permission_expires_at", asOf)
       .order("created_at", { ascending: false }).limit(25)
     : { data: null, error: null };
@@ -187,7 +190,7 @@ export default async function Product({ searchParams }: {
         client.from("agency_deals").select("id, lead_id, stage, created_at")
           .eq("workspace_id", member.workspace_id).in("lead_id", importedLeads.map((lead) => lead.id)),
         client.from("agency_current_drafts")
-          .select("id, lead_id, channel, version, style, recipient_email, recipient_label, verification_status, subject, body, evidence, permission_expires_at, mock, created_at, review_decision, reviewed_at, review_expires_at, review_is_current")
+          .select("id, lead_id, channel, version, style, recipient_email, recipient_label, verification_status, subject, body, evidence, permission_expires_at, mock, created_at, review_decision, reviewed_at, review_expires_at, review_is_current, context_is_current")
           .eq("workspace_id", member.workspace_id).in("lead_id", importedLeads.map((lead) => lead.id)),
       ])
     : [{ data: null, error: null }, { data: null, error: null }, { data: null, error: null }];
@@ -217,14 +220,19 @@ export default async function Product({ searchParams }: {
     ...(pipelineLeadNames.data ?? []).map((lead) => [lead.id, lead.company] as const),
     ...(pipelineOpportunityNames.data ?? []).map((lead) => [lead.id, `${lead.company}: ${lead.title}`] as const),
   ]);
-  const matches = profile && opportunities && !profileError && !opportunitiesError
-    ? await Promise.all(opportunities.map((lead) => matchLead({
-        profile: { services: profile.services, target_customers: profile.target_customers },
-        opportunity: { id: lead.id, company: lead.company, title: lead.title,
-          service: lead.service, brief: lead.brief },
-      })))
-    : [];
-  const matchesByOpportunity = new Map(opportunities?.map((lead, index) => [lead.id, matches[index]]) ?? []);
+  const serviceReviews = opportunities?.length
+    ? await readServiceReviews(opportunities.map(lead => lead.id))
+    : new Map<string, never>();
+  const matchesByOpportunity = new Map(await Promise.all((opportunities ?? []).map(async lead => {
+    const services = serviceReviews.get(lead.id)?.openServices ?? [];
+    const matches = profile && !profileError && lead.status !== "archived"
+      ? await Promise.all(services.map(service => matchLead({
+          profile: { services: profile.services, target_customers: profile.target_customers },
+          opportunity: { id: lead.id, company: lead.company, title: lead.title, service, brief: lead.brief },
+        })))
+      : [];
+    return [lead.id, matches] as const;
+  })));
   const [reviewedResult, relevantResult] = member && client
     ? await Promise.all([
         client.from("agency_opportunities").select("id", { count: "exact", head: true })
@@ -248,11 +256,11 @@ export default async function Product({ searchParams }: {
       </header>
       <div className="product-content">
         <div className="product-intro">
-          <p className="product-kicker">REAL PRODUCT · LEAD ENGINE</p>
+          <p className="product-kicker">Nudgelark · Sales workspace</p>
           <h1>{workspace?.name ?? "Start your agency workspace"}</h1>
           <p>Keep your agency profile and opportunities in a private workspace. Add opportunities from sources you are allowed to use, then review them with your team.</p>
         </div>
-        {notice && notices[notice] && <p className="product-notice" role="status">{notices[notice]}</p>}
+        {notice && typeof notice === "string" && Object.hasOwn(notices, notice) && <p className="product-notice" role="status">{notices[notice]}</p>}
         {!productConfigured() ? (
           <section className="product-card"><h2>Configuration needed</h2>
             <p>Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, and NUDGELARK_SITE_URL on the server. Apply the product migration before signing in.</p>
@@ -290,6 +298,17 @@ export default async function Product({ searchParams }: {
               </section>
             ) : (
               <>
+                <nav className="product-navigation" aria-label="Workspace sections">
+                  <a href="#profile">Business profile</a>
+                  <a href="#offline-discovery">Discovery</a>
+                  <a href="#lead-review">Lead review</a>
+                  <a href="#opportunities">Opportunities</a>
+                  <a href="#crm-pipeline">CRM</a>
+                  {member.role !== "viewer" && <Link href="/product/inbox">Offline inbox</Link>}
+                  {member.role === "owner" && <Link href="/product/mailboxes">Mailbox setup</Link>}
+                </nav>
+                <Outcomes />
+                <div id="profile" />
                 {profileError || !profile ? (
                   <section className="product-card"><h2>Agency profile unavailable</h2>
                     <p role="alert">We could not load your saved agency profile. Reload this page to retry before editing it.</p>
@@ -313,14 +332,18 @@ export default async function Product({ searchParams }: {
                   : <IcpWorkbench key={member.workspace_id} saved={customerIcp} />)}
                 {member.role !== "viewer" && <LeadImportWorkbench key={member.workspace_id} />}
                 {client && <DiscoveryPanel client={client} workspaceId={member.workspace_id} canEdit={member.role !== "viewer"} asOf={asOf} />}
-                <section className="product-card">
+                <section id="lead-review" className="product-card">
                   <h2>Recent imported leads</h2>
                   <p>Review up to 25 active leads against the agency profile, customer ICP and recent cited signals. Qualification and CRM handoff are separate human decisions.</p>
                   {importedLeadsError ? <p role="alert">Leads could not be loaded. Reload to retry.</p>
-                    : importedLeads?.length ? <div className="product-leads">{importedLeads.map((lead) => (
-                      <article key={lead.id} id={"discovery-lead-" + lead.id}>
+                    : importedLeads?.length ? <LeadBrowser key={importedLeads.map(lead => lead.id).join(",")} rows={importedLeads.map(lead => ({
+                      id: lead.id, company: lead.company, domain: lead.domain ?? "", service: lead.service ?? "",
+                      status: leadReviewsById.get(lead.id)?.status ?? "new",
+                      score: qualifications.get(lead.id)?.baseline.score ?? null,
+                      card: <>
                         <p>{lead.company} ({lead.domain}) · {lead.service} · {lead.mock
                           ? "Mock verification" : "Email verification"}: {lead.verification_status}</p>
+                        <p>Last email check · {lead.verification_checked_at ? new Date(lead.verification_checked_at).toLocaleDateString("en-IN") : "Unknown"} · Outreach disabled</p>
                         {member.role !== "viewer" && (qualifications.get(lead.id)
                           ? <QualificationReview qualification={qualifications.get(lead.id)!} mock={lead.mock} />
                           : <p role="alert">Qualification evidence could not be loaded. Reload to retry.</p>)}
@@ -328,8 +351,8 @@ export default async function Product({ searchParams }: {
                           deal={dealsByLead.get(lead.id) ?? null} drafts={draftsByLead.get(lead.id) ?? []}
                           role={member.role} asOf={asOf}
                           unavailable={leadCrmUnavailable || (member.role !== "viewer" && !qualifications.get(lead.id))} />
-                      </article>
-                    ))}</div> : <p>No leads imported yet.</p>}
+                      </>
+                    }))} /> : <p>No leads imported yet.</p>}
                 </section>
                 <section className="product-card">
                   <h2>Company signals</h2>
@@ -387,7 +410,7 @@ export default async function Product({ searchParams }: {
                       : <ImportForm sources={importableSources} />}
                   </section>
                 )}
-                <section className="product-card"><h2>Opportunities</h2>
+                <section id="opportunities" className="product-card"><h2>Opportunities</h2>
                   <p>Showing the 50 most recent entries. Briefs and source references are shown as entered by your team.</p>
                   {!reviewedResult.error && !relevantResult.error && (
                     <p><strong>{relevantResult.count ?? 0} relevant</strong> of {reviewedResult.count ?? 0} rated opportunities across this workspace{reviewedResult.count ? ` (${Math.round(100 * (relevantResult.count ?? 0) / reviewedResult.count)}%)` : ""}. Unrated entries are excluded.</p>
@@ -404,8 +427,10 @@ export default async function Product({ searchParams }: {
                         <p>{lead.source_id ? `Imported from ${sourceLabels.get(lead.source_id) ?? "a registered source"} · item ${lead.external_item_id ?? "unknown"}` : "Entered manually"}</p>
                         <p>Relevance: {lead.relevance ? lead.relevance.replaceAll("_", " ") : "Not rated"}{lead.rejection_reason ? ` · ${lead.rejection_reason.replaceAll("_", " ")}` : ""}</p>
                         <details><summary aria-label={`Read brief and source for ${lead.company}: ${lead.title}`}>Read brief and source</summary><p>{lead.brief}</p><p>Source: {lead.source_reference}</p><p>Permission: {lead.permission_basis.replaceAll("_", " ")}</p></details>
-                        {matchesByOpportunity.get(lead.id) ? <MatchReview match={matchesByOpportunity.get(lead.id)!} />
-                          : <p>Match evidence is unavailable until the agency profile and opportunity load.</p>}
+                        <ServiceReview opportunityId={lead.id} canEdit={member.role !== "viewer"} review={serviceReviews.get(lead.id)} />
+                        {matchesByOpportunity.get(lead.id)?.map((match, index) => (
+                          <MatchReview key={index} match={match} />
+                        ))}
                         {member.role !== "viewer" && (
                           <form action={reviewOpportunity} className="product-review" key={`${lead.id}:${lead.status}`}>
                             <input type="hidden" name="id" value={lead.id} />
@@ -419,7 +444,7 @@ export default async function Product({ searchParams }: {
                         {member.role !== "viewer" && <RatingForm key={`${lead.id}:${lead.relevance}:${lead.rejection_reason}`} id={lead.id} name={`${lead.company}: ${lead.title}`} initialRating={lead.relevance} initialReason={lead.rejection_reason} />}
                         {dealsByOpportunity.get(lead.id) ? (
                           <p className="product-deal-state"><strong>In workspace CRM:</strong> {dealsByOpportunity.get(lead.id)!.stage} · <Link href="#crm-pipeline">View pipeline</Link></p>
-                        ) : !dealsError && lead.status === "qualified" && member.role !== "viewer" ? (
+                        ) : !dealsError && !!serviceReviews.get(lead.id)?.openServices.length && lead.status === "qualified" && member.role !== "viewer" ? (
                           <DealHandoffForm opportunityId={lead.id} name={`${lead.company}: ${lead.title}`} />
                         ) : null}
                       </article>
