@@ -42,3 +42,9 @@ Place secrets in the gitignored local environment or an approved secret manager,
 - The CSV preview and server import share browser-compatible validation. Active discovery excludes expired leads and their signals. The signal insert trigger rechecks that the lead still has permission and prevents synthetic leads from supplying agency observations. Keep expired records available for retention and audit workflows.
 - Local verification passed with `pnpm lint`, `pnpm typecheck`, `node --test --test-concurrency=2 scripts/*.test.mjs` (23 tests), `pnpm build`, and `pnpm test` (36 browser tests). The authenticated browser import flow and hosted migration remain unverified.
 - Live acceptance still requires an approved minimized customer export, a licensed discovery provider and verifier, and permitted signal feeds. Re-run the isolation and expiry checks against the exact migration sequence before a hosted pilot. See [the release checklist](../PRODUCT_RELEASE.md).
+
+### Signed-in import verification
+
+After building, run `pnpm.cmd exec playwright test --config playwright.discovery.config.ts`. This runs the real sign-in form, callback and CSV server action in Edge. A loopback fixture substitutes Auth and the REST API, and writes run against embedded PostgreSQL under the authenticated role. The test uses synthetic accounts, files and lead records. It exercises the workspace boundary without issuing a real sign-in email.
+
+Run `node --test scripts/signal-isolation.test.mjs` to verify the forward migration against an already populated local database. The suite retains the existing signal, permits a new in-scope signal and rejects stale, cross-workspace and synthetic-parent observations. Verify the hosted Auth and REST services separately in an approved staging project before pilot use.

@@ -12,7 +12,7 @@ test('signals enforce source, freshness, lead tenant, replay and revocation', as
       create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;`);
     for (const name of (await readdir(new URL('../supabase/migrations/', import.meta.url)))
-      .filter((name) => name.endsWith('.sql')).sort())
+      .filter((name) => name.endsWith('.sql') && name < '20261225120000_signal_parent_permission.sql').sort())
       await db.exec(await readFile(new URL(`../supabase/migrations/${name}`, import.meta.url),'utf8'));
     await db.query('insert into auth.users values ($1),($2),($3),($4)',users);
     const asUser = (id,work) => db.transaction(async (tx) => {
@@ -38,6 +38,12 @@ test('signals enforce source, freshness, lead tenant, replay and revocation', as
       'agency_observation',$3,'Agency has permission for internal evaluation',
       now()+interval '1 day',now()-interval '1 hour',now()+interval '1 day') returning id`;
     const id = (await asUser(users[2],(tx) => tx.query(insert,[north,lead,'obs-001']))).rows[0].id;
+    const forwardMigration = new URL('../supabase/migrations/20261225120000_signal_parent_permission.sql', import.meta.url);
+    await db.transaction(async (tx) => tx.exec(await readFile(forwardMigration, 'utf8')));
+    assert.equal((await asUser(users[0], (tx) => tx.query(
+      'select lead_id from public.agency_signals where id=$1', [id]
+    ))).rows[0].lead_id, lead);
+    await asUser(users[2], (tx) => tx.query(insert, [north, lead, 'obs-after-upgrade']));
     assert.equal((await asUser(users[3],(tx) => tx.query(
       'select mock from public.agency_signals where id=$1',[id]))).rows[0].mock,false);
     assert.equal((await asUser(users[1],(tx) => tx.query(
