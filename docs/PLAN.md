@@ -48,3 +48,13 @@ Place secrets in the gitignored local environment or an approved secret manager,
 After building, run `pnpm.cmd exec playwright test --config playwright.discovery.config.ts`. This runs the real sign-in form, callback and CSV server action in Edge. A loopback fixture substitutes Auth and the REST API, and writes run against embedded PostgreSQL under the authenticated role. The test uses synthetic accounts, files and lead records. It exercises the workspace boundary without issuing a real sign-in email.
 
 Run `node --test scripts/signal-isolation.test.mjs` to verify the forward migration against an already populated local database. The suite retains the existing signal, permits a new in-scope signal and rejects stale, cross-workspace and synthetic-parent observations. Verify the hosted Auth and REST services separately in an approved staging project before pilot use.
+
+### Automatic offline shortlist
+
+On `/product`, save a service and signal age under **Offline discovery shortlist**. The open editor workspace checks for a due scan on mount, on becoming visible and once a minute while open. PostgreSQL locks the brief during a scan and schedules the next run 24 hours later. Pause disables due scans. Saving different criteria starts a new brief revision and supersedes its previous suggestions. An unattended worker and live feeds remain separate work.
+
+Only a human can accept a suggestion. The handoff transaction creates or finds a tenant-scoped `agency_leads` row with `mock=true`, no contact and unknown verification. It attaches an `agency_signals` row with `mock=true`, an evidence reference and bounded observation and expiry dates. The Member 3 qualification workflow reads those existing records and the saved workspace profile and ICP. Member 3's workflow keeps mock leads out of the durable CRM pipeline. This PR supplies the input contract without merging the AI/CRM branch.
+
+Run `node --test scripts/offline-discovery.test.mjs` and build before running the dedicated signed-in Edge suite above. The scheduler, data and handoff are local fixtures. Get explicit owner approval before connecting TheirStack or Hunter.
+
+Local checks passed with `pnpm.cmd lint`, `pnpm.cmd typecheck`, `node --test --test-concurrency=2 scripts/*.test.mjs` (24 tests), `pnpm.cmd build`, and `pnpm.cmd exec playwright test --config playwright.discovery.config.ts` (two signed-in Edge tests). A separate embedded PostgreSQL check with Member 3's migration from `882ff09` confirmed that the synthetic lead can enter qualification review and that durable CRM creation rejects it. Hosted migrations and an integrated Member 3 browser flow remain unverified.

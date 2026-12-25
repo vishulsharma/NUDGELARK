@@ -22,6 +22,8 @@ Start the app and visit `/product`. Enter an email, open its one-time link, crea
 
 ## Start here
 
+The signed-in product includes an **Offline discovery shortlist**. Save a service and a signal age to run a fixture scan automatically while the workspace is open. Use **Send to lead review** to save a labeled mock lead and its evidence. See the [delivery plan](docs/PLAN.md#automatic-offline-shortlist) for scope and verification.
+
 Open the folder containing this README as the Codex project root. Read [AGENTS.md](AGENTS.md) before making changes. See [ROADMAP.md](ROADMAP.md) for milestones.
 
 ## Run locally

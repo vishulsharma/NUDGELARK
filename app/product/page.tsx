@@ -3,6 +3,7 @@ import { productClient, productConfigured } from "../../server/product";
 import { matchLead } from "../../server/lead-matching";
 import { createAgency, reviewOpportunity, sendSignIn, setSourceEnabled, signOut } from "./actions";
 import DealHandoffForm from "./deal-handoff-form";
+import { DiscoveryPanel } from "./discovery-panel";
 import IcpWorkbench from "./icp-workbench";
 import ImportForm from "./import-form";
 import LeadImportWorkbench from "./lead-import-workbench";
@@ -23,6 +24,10 @@ export const metadata = {
 };
 
 const notices: Record<string, string> = {
+  "discovery-saved": "Discovery brief saved.",
+  "discovery-accepted": "Synthetic lead and signal saved for review. Email verification is unknown.",
+  "discovery-invalid": "Check the discovery brief and try again.",
+  "discovery-error": "Discovery could not complete. Reload to check your access and the signal’s freshness.",
   "icp-saved": "Customer profile saved.",
   "signal-saved": "Signal recorded.",
   "signal-invalid": "Check the signal fields and use a future expiry.",
@@ -240,11 +245,12 @@ export default async function Product({ searchParams }: {
                   ? <section className="product-card"><h2>Customer profile unavailable</h2><p role="alert">Reload to retry.</p></section>
                   : <IcpWorkbench key={member.workspace_id} saved={customerIcp} />)}
                 {member.role !== "viewer" && <LeadImportWorkbench key={member.workspace_id} />}
+                {client && <DiscoveryPanel client={client} workspaceId={member.workspace_id} canEdit={member.role !== "viewer"} asOf={asOf} />}
                 <section className="product-card">
                   <h2>Recent imported leads</h2>
                   {importedLeadsError ? <p role="alert">Leads could not be loaded. Reload to retry.</p>
                     : importedLeads?.length ? <ul>{importedLeads.map((lead) => (
-                      <li key={lead.id}>{lead.company} ({lead.domain}) · {lead.service} · {lead.mock
+                      <li key={lead.id} id={"discovery-lead-" + lead.id}>{lead.company} ({lead.domain}) · {lead.service} · {lead.mock
                         ? "Mock verification" : "Email verification"}: {lead.verification_status}</li>
                     ))}</ul> : <p>No leads imported yet.</p>}
                 </section>

@@ -60,6 +60,19 @@ async function readJson(req) {
 async function rest(user, req, url, reply) {
   const table = url.pathname.split("/").at(-1);
   const workspace = url.searchParams.get("workspace_id")?.slice(3);
+  if (req.method === "POST" && url.pathname.startsWith("/rest/v1/rpc/")) {
+    const body = await readJson(req);
+    const calls = {
+      save_offline_discovery_brief: ["select public.save_offline_discovery_brief($1,$2) as result", [body.target_service, body.target_freshness]],
+      set_offline_discovery_enabled: ["select public.set_offline_discovery_enabled($1) as result", [body.target_enabled]],
+      run_due_offline_discovery: ["select public.run_due_offline_discovery() as result", []],
+      accept_offline_discovery: ["select public.accept_offline_discovery($1) as result", [body.candidate_id]],
+    };
+    if (!Object.hasOwn(calls, table)) return reply(404, { message: "Unsupported fixture RPC" });
+    const [sql, parameters] = calls[table];
+    const { rows } = await asUser(user, tx => tx.query(sql, parameters));
+    return reply(200, rows[0].result);
+  }
   if (req.method === "POST" && table === "agency_leads") {
     const input = await readJson(req);
     const records = Array.isArray(input) ? input : [input];
@@ -91,13 +104,26 @@ async function rest(user, req, url, reply) {
       "select id, company, domain, service, mock, verification_status from public.agency_leads where workspace_id=$1 and permission_expires_at>$2 order by created_at desc limit 25",
       [workspace, url.searchParams.get("permission_expires_at")?.slice(3)],
     ],
+    agency_discovery_briefs: ["select * from public.agency_discovery_briefs where workspace_id=$1", [workspace]],
+    agency_discovery_shortlist: [
+      "select * from public.agency_discovery_shortlist where workspace_id=$1 and brief_revision=$2 and expires_at>$3 order by observed_at desc limit 25",
+      [workspace, url.searchParams.get("brief_revision")?.slice(3), url.searchParams.get("expires_at")?.slice(3)],
+    ],
+    agency_signals: [
+      `select s.id, s.headline, s.signal_kind, s.evidence_reference, s.observed_at, s.mock
+       from public.agency_signals s join public.agency_leads l on (l.workspace_id, l.id)=(s.workspace_id, s.lead_id)
+       where s.workspace_id=$1 and s.expires_at>$2 and s.permission_expires_at>$3 and l.permission_expires_at>$4
+       order by s.observed_at desc limit 25`,
+      [workspace, url.searchParams.get("expires_at")?.slice(3), url.searchParams.get("permission_expires_at")?.slice(3),
+        url.searchParams.get("agency_leads.permission_expires_at")?.slice(3)],
+    ],
   };
   if (Object.hasOwn(queries, table)) {
     const [sql, parameters] = queries[table];
     const { rows } = await asUser(user, tx => tx.query(sql, parameters));
     return reply(200, req.headers.accept?.includes("vnd.pgrst.object") ? rows[0] : rows);
   }
-  const emptyTables = ["agency_icps", "agency_signals", "agency_sources", "agency_opportunities", "agency_deals", "agency_audit_events"];
+  const emptyTables = ["agency_icps", "agency_sources", "agency_opportunities", "agency_deals", "agency_audit_events"];
   return emptyTables.includes(table) ? reply(200, []) : reply(404, { message: "Unsupported fixture table" });
 }
 

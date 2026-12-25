@@ -71,3 +71,38 @@ test("signed-in lead CSV validates, imports, persists and stays in its workspace
   }
   expect(unexpected).toEqual([]);
 });
+
+test("a due offline scan runs automatically and hands only the accepted signal to review", async ({ page, browser, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "north");
+  const panel = page.getByRole("region", { name: "Offline discovery shortlist" });
+  await panel.getByLabel("Discovery service").selectOption("Website redesign");
+  await panel.getByLabel("Signal age").selectOption("7");
+  await panel.getByRole("button", { name: "Save discovery brief" }).press("Enter");
+  const handoff = panel.getByRole("button", { name: "Send Orchid Studio to lead review" });
+  await expect(handoff).toBeVisible({ timeout: 15000 });
+  await expect(panel.getByText("Willow Systems", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Reed Labs", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("Larch Software", { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await handoff.press("Enter");
+  await expect(page.getByText("Synthetic lead and signal saved for review. Email verification is unknown.")).toBeVisible();
+  await expect(page.getByText("Orchid Studio (orchid-studio.example.test) · Website redesign · Mock verification: unknown", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("Synthetic · hiring: Synthetic job listing for a web design lead")).toBeVisible();
+  await panel.getByRole("button", { name: "Pause discovery" }).press("Enter");
+  await expect(panel.getByText("Discovery scans paused", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(panel.getByRole("link", { name: "Open imported lead" })).toBeVisible();
+  await expect(panel.getByText("Discovery scans paused", { exact: true })).toBeVisible();
+
+  const other = await browser.newContext({ baseURL });
+  try {
+    const south = await other.newPage();
+    await signIn(south, "south");
+    const otherPanel = south.getByRole("region", { name: "Offline discovery shortlist" });
+    await expect(otherPanel.getByText("Save a discovery brief to start scanning.")).toBeVisible();
+    await expect(south.getByText("Orchid Studio", { exact: false })).toHaveCount(0);
+  } finally {
+    await other.close();
+  }
+});
