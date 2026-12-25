@@ -378,3 +378,224 @@ opt-out/suppression consistency, stale review rates and sync lag in any future
 pilot; stop sync and drafting on an incident, preserve suppression and receipts,
 reconcile imports before resumption. No hosted migration, provider connection,
 model spend, or live email for this phase.
+
+## Phase 5 — Gmail and Outlook controlled mailbox pilot
+
+The [mailbox connection route](../app/product/mailboxes/page.tsx) is
+`/product/mailboxes`, linked from `/product/inbox`. It contains real OAuth
+request/response adapters but is **disabled by default**. An operator-approved
+single workspace and a separately allowlisted dedicated mailbox per provider
+are required; no provider account is connected by applying a migration. The
+phase adds a restricted test transport alongside (not in place of) the offline
+sequence worker. No lead, sequence, or reviewed inbox-response draft is
+promoted from a fictional approval to a live send. The pilot sends one fixed,
+self-addressed diagnostic message, not outreach. The inbox sync reads metadata
+and records only matching test markers; unrelated messages and bodies are not
+persisted or passed to the classifier/model. General customer reply-body sync,
+thread matching, provider-side reply approval and background network workers
+are still separate release gates.
+
+### OAuth, credentials and server boundary
+
+- Gmail: authorization code with S256 PKCE, random one-use state (only its
+  digest is stored), offline access and the metadata scope (`gmail.metadata`).
+  Request `gmail.send` only when the operator and owner enable test sending.
+  Profile lookup proves the exact allowlisted SMTP address. See
+  [Google web OAuth](https://developers.google.com/identity/protocols/oauth2/web-server),
+  [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes),
+  and [Gmail history](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.history/list).
+- Outlook: delegated authorization-code S256 PKCE on Microsoft's common
+  tenant endpoint, `offline_access`, `User.Read` and `Mail.ReadBasic`. Request
+  `Mail.Send` only for the optional self-test. Graph's `/me` `mail` property
+  must match the allowlisted SMTP address; a UPN is not accepted as a fallback.
+  Uses global Microsoft Graph, not sovereign-cloud endpoints. See
+  [Microsoft authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow),
+  [message delta](https://learn.microsoft.com/en-us/graph/delta-query-messages),
+  [immutable identifiers](https://learn.microsoft.com/en-us/graph/outlook-immutable-id),
+  and [sendMail](https://learn.microsoft.com/en-us/graph/api/user-sendmail).
+- Authorization state expires in ten minutes, is bound to the active owner,
+  authorization epoch, verified Supabase session ID, workspace, provider and
+  expected mailbox; one consume precedes code exchange. Authorization/finish
+  and test sending require a verified recent interactive AMR (15 minutes),
+  not merely a refreshed access token. Missing/legacy AMR fails closed. An
+  owner can disconnect immediately without another step-up. Sign in again and
+  start over if the OAuth flow expires. The callback redirects to a fixed
+  configured origin and never displays provider errors/codes/tokens.
+- Token and PKCE-verifier envelopes use AES-256-GCM, random nonces and AAD
+  tied to workspace/provider/connection/purpose. A versioned keyring supports
+  decrypting older keys and rewrapping on refresh. Keep old keys only until
+  all active ciphertext has been rewrapped or local grants disconnected.
+  Do not put keys, client secrets, or capabilities in a browser, logs or Git.
+- [Migration 20261225130000](../supabase/migrations/20261225130000_mailbox_pilot.sql)
+  stores configurations, states, encrypted credentials, test requests and
+  event ledger in `nudge_private`, with RLS and no direct authenticated reads
+  or writes. The narrowly scoped `mailbox_pilot` RPC requires both an active
+  owner session and a high-entropy server capability for its workspace/provider
+  (database stores only SHA-256 digest). No service-role key is used. Current
+  owner epoch is rechecked per operation under the existing mail lock. This
+  capability is a restricted interactive pilot boundary, **not a production
+  background service identity**. Verify TLS, database/API request-parameter
+  redaction, platform OAuth callback query redaction, and rate controls before
+  configuring credentials; a DB operator can access the encrypted vault.
+- Two-minute fenced operation leases serialize sync/send/refresh. Before any
+  refresh, commit `refresh_pending`; persist the newly issued token (including
+  rotated refresh token) before other mailbox calls. Failure or a crash during
+  refresh requires reconnect, never reuse a possibly rotated token. Restored
+  owner authority cannot revive prior consent. Removing the owner clears
+  local credentials without deleting historical test requests/events. Local
+  disconnect clears encrypted credentials and prevents future operations but
+  does not revoke the provider grant; revoke it in provider account settings.
+  A request already sent cannot be recalled.
+
+### Sync and controlled self-delivery
+
+The [provider adapter](../server/mailbox-provider-core.ts) uses fixed HTTPS
+endpoints, no redirects, bounded response reads and operation deadlines.
+Gmail establishes a current history baseline when connected, processes one
+history page at a time with INBOX metadata only, and retains the original
+history ID while a page token is present. Outlook incrementally processes
+Inbox delta pages with immutable IDs and a minimal selected property set;
+it requires a terminal delta link for the initial baseline before sending.
+Opaque continuation links are validated against the fixed Graph delegated
+folder-delta endpoint and never logged. The server discards unrelated messages,
+removed messages and nonmatching test markers. A provider-message ID/time
+collision fails the whole page. Cursor and matching event inserts commit
+atomically under the lease; retrying a failed page is safe. Gmail 404 or Graph
+404/410 disables the connection as resync-required; no silent cursor reset
+or authoritative negative reconciliation. Reconnecting explicitly starts a
+new baseline; review unresolved requests first. Pilot sync is one bounded page
+on an owner click, not continuous polling. A large/unsupported provider page
+fails closed and needs operator intervention. HTTP errors do not auto-retry;
+manual sync can retry the same cursor, not a send.
+
+The owner reviews the exact fixed subject/body and From/To address, then
+checks an explicit approval box. Both flags (environment and DB), exact
+allowlisted account, current owner epoch/session, send scope, baseline,
+existing workspace pause/suppression, and rolling 24-hour cap must pass.
+No CC/BCC, attachments, arbitrary recipient, or edited content is accepted.
+The [pilot runner](../server/mailbox-pilot-core.ts) persists a unique UUID
+with state `uncertain` before one provider submit and embeds the UUID as
+`X-Nudgelark-Test-Id`. A repeat UUID cannot resubmit. Unknown outcomes (including
+HTTP failures) remain uncertain and block any new test request for that
+workspace/provider until positive inbox observation. Gmail's send response
+ID and Outlook's HTTP 202 represent **provider acceptance**, not confirmed
+receipt. Sync can confirm a matching test marker from/to the self mailbox;
+`inbox_observed` is an observation, not cryptographic proof of authorship or
+production delivery. The event ID is unique per workspace/provider/account.
+No inference from missing mail, automatic resend, or campaign metrics.
+Do not add a mechanism to clear unknown sends just to bypass the cap.
+
+### Approved model recipe adapter
+
+[OpenAI Responses adapter](../server/inbox-openai-core.ts) is an optional
+candidate provider; the operator must approve the model/project/price and
+workspace explicitly. In the inbox UI, a separate owner checkbox/action
+requests a model-selected suggestion. Server rechecks current synthetic
+reply eligibility, exact previous version, and recent interactive sign-in.
+The unchanged Member 3 `20261225075000_ai_budget.sql` migration is pinned
+(byte-identical to `origin/team/ai-crm`, pending the feature merge). The
+`reserve_inbox_model_recipe` RPC atomically records an idempotent request and
+reserves the maximum cost against the approved UTC-month allowance; no
+allowance, duplicate request or uncertain reservation means no model call.
+No automatic refunds/retries. The adapter uses only the intent enum and vetted
+recipe IDs with strict JSON schema, bounded output/deadline, `store:false`,
+and no tools. It sends no mailbox token, address, message body, workspace ID,
+or customer data. Model refusal or invalid result fails closed, and the
+human can choose an offline suggestion instead. Database-approved template
+content is still saved as `offline_template`, since the model selects a
+recipe rather than generating text; model cost/request reservation is
+tracked separately. The same immutable content-review rules still apply.
+See [Responses API structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
+No provider model/project or live cost has been approved or used in this
+checkpoint. Free-form personalized generation is not enabled.
+
+### Operator setup (not executed)
+
+1. Create dedicated owner-controlled Gmail and Outlook test accounts. Register
+   OAuth web applications in Google Cloud and Microsoft Entra, enable Gmail
+   API / delegated Graph permissions listed above, restrict authorized test
+   users, and register exact callback URLs:
+   `https://YOUR-APP/product/mailboxes/callback/gmail` and
+   `https://YOUR-APP/product/mailboxes/callback/outlook` (loopback only in a
+   local dev app; exact registered origin must match `NUDGELARK_SITE_URL`).
+   Google restricted-scope verification and Microsoft tenant consent policies
+   must be reviewed; test-mode refresh lifetime can be limited. Do not use
+   real customer/employee inboxes or request broader scopes to bypass errors.
+2. Obtain separate approval to apply the migrations in an isolated hosted
+   test project. Do not use the existing demo/local schema for hosted data.
+   Via an authorized private admin connection, provision
+   `nudge_private.mailbox_pilot_config` with the approved workspace UUID,
+   `provider` (`gmail` or `outlook`), canonical lowercase test mailbox email,
+   SHA-256 hex digest of a separately generated random 32-byte base64url
+   capability, `enabled=true`, and `send_enabled=false` initially. The unique
+   provider/address constraint prevents sharing one pilot mailbox across
+   workspaces. Do not expose the private table, enable legacy service role,
+   or paste any secret into the repository or chat. Set `send_enabled=true`
+   only after obtaining separate owner consent to the test self-send.
+3. Configure the following **server-only** values in the ignored local
+   environment or approved secret manager (illustrative placeholders; leave
+   flags off until explicitly authorized):
+
+   ```text
+   NUDGELARK_SITE_URL=https://YOUR-APP
+   NUDGELARK_MAILBOX_PILOT_ENABLED=0
+   NUDGELARK_MAILBOX_PILOT_SEND_ENABLED=0
+   NUDGELARK_MAILBOX_PILOT_WORKSPACE_ID=APPROVED_WORKSPACE_UUID
+   NUDGELARK_MAILBOX_KEYRING={"current":"v1","keys":{"v1":"32_BYTE_RANDOM_BASE64URL_KEY"}}
+   NUDGELARK_GMAIL_CLIENT_ID=REGISTERED_GOOGLE_WEB_CLIENT_ID
+   NUDGELARK_GMAIL_CLIENT_SECRET=SECRET_MANAGER_VALUE
+   NUDGELARK_GMAIL_PILOT_CAPABILITY=RANDOM_BASE64URL_CAPABILITY
+   NUDGELARK_OUTLOOK_CLIENT_ID=REGISTERED_ENTRA_CLIENT_ID
+   NUDGELARK_OUTLOOK_CLIENT_SECRET=SECRET_MANAGER_VALUE
+   NUDGELARK_OUTLOOK_PILOT_CAPABILITY=DIFFERENT_RANDOM_BASE64URL_CAPABILITY
+   NUDGELARK_INBOX_AI_ENABLED=0
+   NUDGELARK_INBOX_AI_WORKSPACE_ID=APPROVED_WORKSPACE_UUID
+   NUDGELARK_INBOX_OPENAI_API_KEY=APPROVED_PROJECT_SECRET_MANAGER_VALUE
+   NUDGELARK_INBOX_OPENAI_MODEL=APPROVED_EXACT_MODEL_ID
+   NUDGELARK_INBOX_AI_MAX_COST_MICROUSD=APPROVED_WORST_CASE_RESERVATION
+   ```
+
+   Capabilities and AES keys are independent 32-byte secrets. Use a trusted
+   secret generator and keep the capability digest separate. Confirm model
+   support for strict schema and set a conservative worst-case charge for the
+   fixed input and maximum output, including current pricing; provision a
+   separately approved monthly allowance in `nudge_private.ai_monthly_allowances`
+   before enabling the model. A provider project-level budget/monitoring and
+   billing alert remain required. Nothing here chooses a paid model or cap.
+4. Once authorized, turn on read-only pilot, sign in freshly, authorize one
+   dedicated mailbox and establish the sync baseline. Verify exact mailbox
+   identity, scope, state replay refusal, cursor expiry, redaction, token
+   rotation, revocation, workspace isolation, keyboard/mobile and callbacks.
+   Then separately enable test-send scope and reconnect. Review the fixed
+   self-send and test once, verify inbox marker observation and confirm the
+   same request cannot submit again. Only then consider model selection.
+
+### Test evidence and remaining gates
+
+[Mailbox pilot test](../scripts/mailbox-pilot.test.mjs) exercises the actual
+PGlite schema and injected mock HTTP responses for both providers, including
+state/PKCE/verified-session binding, freshness helper, wrong account and
+scope, two workspaces, owner/editor, capability refusal, encrypted context
+and key rotation, token rotation and crash fencing, cursor replay and
+pagination, rate error, quota/pause, acceptance versus ambiguity, duplicate
+send and event protection, owner removal, disconnect, and schema-bound model
+adapter failure/refusal. [Inbox tests](../scripts/inbox-intelligence.test.mjs)
+add actual budget reservation/no-replay and stale context checks. All network
+requests in tests are fake; no production provider response or OAuth signup
+is simulated as a real connection. A real browser and controlled provider
+mailboxes still need end-to-end verification. Also require multiconnection
+PostgreSQL concurrency/race tests, service-scoped background identity, data
+retention/deletion/export, key rotation and recovery rehearsal, audit/redaction
+verification, provider-specific retry/reconciliation monitoring, and explicit
+consent before any real lead-message processing. Outbound policy, source
+permission, reviewed version, suppression, send limits and current manual
+approval must be rechecked separately before any future campaign/reply send.
+
+For an incident, disable both environment and DB pilot switches, stop any
+future worker, revoke grants in provider accounts and rotate exposed secrets.
+Prevent new calls while preserving test requests, event receipts and all
+suppression. Inspect old uncertain requests and cursor lag with redacted IDs;
+alert on stuck refresh leases, repeated denials, stale cursor, unusual volume
+and AI reservation spikes. Reconcile positive observations before reconnect;
+never interpret absence or timeout as a safe resend. Do not roll back by
+replaying historical mock jobs or by deleting the uncertainty ledger.

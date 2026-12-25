@@ -8,9 +8,9 @@ const recipes: Record<"positive" | "negative", readonly ResponseRecipe[]> = {
   negative: ["negative_ack", "negative_brief"],
 };
 type Context = { workspace_id: string; intent: InboxIntent; mock: boolean };
-type Adapter = (input: { version: 1; intent: "positive" | "negative"; allowed_recipes: readonly ResponseRecipe[]; maximum_output_tokens: 32; maximum_cost_microusd: number }, signal: AbortSignal) => Promise<unknown>;
+export type Adapter = (input: { version: 1; intent: "positive" | "negative"; allowed_recipes: readonly ResponseRecipe[]; maximum_output_tokens: 32; maximum_cost_microusd: number }, signal: AbortSignal) => Promise<unknown>;
 type Reserve = (input: {workspace_id: string; maximum_cost_microusd: number}, signal: AbortSignal) => Promise<boolean>;
-type Options = { alternative?: boolean; enabled?: boolean; adapter?: Adapter; reserveBudget?: Reserve; maximumCostMicrousd?: number; timeoutMs?: number };
+export type Options = { alternative?: boolean; enabled?: boolean; adapter?: Adapter; reserveBudget?: Reserve; maximumCostMicrousd?: number; timeoutMs?: number };
 type Proposal = { recipe: ResponseRecipe | null; state: "offline_template" | "model_selected" | "policy_blocked" | "unavailable" | "budget_blocked" | "rejected" };
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

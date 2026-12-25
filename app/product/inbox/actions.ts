@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { productClient } from "../../../server/product";
 import { suggestInboxResponse, type InboxIntent } from "../../../server/inbox-response-core";
+import { inboxModelOptions } from "../../../server/inbox-openai";
 
 export type InboxState = { message: string; ok: boolean };
 const invalid = (message: string): InboxState => ({ message, ok: false });
@@ -48,19 +49,26 @@ export async function ingestReply(_previous: InboxState, form: FormData): Promis
 }
 
 export async function saveResponse(message: string, previousId: string | null, request: string,
-  mode: "template" | "edit", _previous: InboxState, form: FormData): Promise<InboxState> {
+  mode: "template" | "edit" | "model", _previous: InboxState, form: FormData): Promise<InboxState> {
   const ctx = await context();
   if (!ctx || !uuid.test(message) || !uuid.test(request) || (previousId !== null && !uuid.test(previousId)))
     return invalid("Inbox access unavailable.");
   let recipe: string | null = null;
   let subject: string | null = null, body: string | null = null;
-  if (mode === "template") {
+  if (mode === "template" || mode === "model") {
     const { data, error } = await ctx.client.from("agency_inbox_messages").select("intent")
       .eq("workspace_id", ctx.workspace).eq("id", message).maybeSingle();
     if (error || !data) return invalid("Reply unavailable.");
-    const proposal = await suggestInboxResponse({ workspace_id: ctx.workspace, intent: data.intent as InboxIntent, mock: true },
-      { alternative: field(form, "variant") === "alternative" });
-    if (!proposal.recipe) return invalid("No automatic suggestion is available for this intent.");
+    let options = { alternative: field(form, "variant") === "alternative" } as NonNullable<Parameters<typeof suggestInboxResponse>[1]>;
+    if (mode === "model") {
+      const model = inboxModelOptions(ctx.workspace,message,previousId,request);
+      if (!model || field(form, "approved") !== "yes") return invalid("Approved model budget and explicit owner request required.");
+      const allowed = await ctx.client.rpc("inbox_model_recipe_allowed", {message_id:message,previous_id:previousId});
+      if (allowed.error || allowed.data !== true) return invalid("Current owner approval or eligible reply unavailable.");
+      options = model;
+    }
+    const proposal = await suggestInboxResponse({ workspace_id: ctx.workspace, intent: data.intent as InboxIntent, mock: true }, options);
+    if (!proposal.recipe) return invalid(mode === "model" ? "Model suggestion unavailable or budget blocked. No draft was saved; review the offline suggestion instead." : "No automatic suggestion is available for this intent.");
     recipe = proposal.recipe;
   } else if (mode === "edit") {
     subject = field(form, "subject"); body = field(form, "body");
@@ -70,7 +78,7 @@ export async function saveResponse(message: string, previousId: string | null, r
   const result = await ctx.client.rpc("save_offline_inbox_response", { message_id: message, previous_id: previousId,
     request_id: request, template_key: recipe, subject, body });
   return result.error ? invalid("Draft not saved. The reply may be stale, suppressed, unresolved, expired or superseded. Reload and review the latest context.")
-    : saved("New response version saved for human content review. Nothing sent.");
+    : saved(mode === "model" ? "Model selected a vetted response recipe. New template version saved for human review; nothing sent." : "New response version saved for human content review. Nothing sent.");
 }
 
 export async function reviewOptOut(message: string, request: string, _previous: InboxState, form: FormData): Promise<InboxState> {

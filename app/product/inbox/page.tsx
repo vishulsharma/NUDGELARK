@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { productClient } from "../../../server/product";
+import { inboxAIConfigured } from "../../../server/inbox-openai";
 import { ingestReply, reviewOptOut, reviewResponse, saveResponse } from "./actions";
 import { InboxForm, InboxText } from "./form";
 import "../product.css";
@@ -16,7 +17,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   return <main className="product-shell"><header className="product-header"><Link href="/product">Nudgelark</Link><span>Inbox</span></header>
     <div className="product-content inbox-content"><section className="product-intro"><p className="product-kicker">Offline · synthetic fixtures</p>
       <h1>Inbox intelligence</h1><p>Classify replies, resolve opt-outs and review suggested responses. Approval covers content only; this workspace does not send replies.</p>
-      <Link href="/product">Back to workspace</Link></section>{children}</div></main>;
+      <Link href="/product">Back to workspace</Link> · <Link href="/product/mailboxes">Mailbox pilot</Link></section>{children}</div></main>;
 }
 
 export default async function InboxPage() {
@@ -29,6 +30,7 @@ export default async function InboxPage() {
     return <Shell><section className="product-card"><p>An active workspace owner or editor is required.</p></section></Shell>;
   const { workspace_id: workspace, role } = membership[0];
   const owner = role === "owner";
+  const modelEnabled = owner && inboxAIConfigured(workspace);
   const [leads, messages] = await Promise.all([
     client.from("agency_leads").select("id,company,contact_email").eq("workspace_id", workspace).eq("mock", true).order("company").limit(25),
     client.from("agency_inbox_messages").select("id,body,intent,rule_code,created_at").eq("workspace_id", workspace).order("created_at", { ascending: false }).limit(25),
@@ -78,6 +80,10 @@ export default async function InboxPage() {
             </InboxForm>}</div>}
           {suggested && <InboxForm key={`suggest-${draft?.id ?? m.id}`} action={saveResponse.bind(null, m.id, draft?.id ?? null, randomUUID(), "template")}>
             <div className="inbox-buttons"><button name="variant" value="default">Suggest offline response</button><button className="inbox-secondary" name="variant" value="alternative">Alternative suggestion</button></div>
+          </InboxForm>}
+          {suggested && modelEnabled && <InboxForm key={`model-${draft?.id ?? m.id}`} action={saveResponse.bind(null,m.id,draft?.id ?? null,randomUUID(),"model")}>
+            <label className="product-check"><input type="checkbox" name="approved" value="yes" required/>Use approved model budget to select a vetted recipe (no reply text shared; recent sign-in required).</label>
+            <button>Request model-selected suggestion</button>
           </InboxForm>}
           {editable && <details><summary>{draft ? "Revise response" : "Write a response"}</summary>
             <InboxForm key={`edit-${draft?.id ?? m.id}`} action={saveResponse.bind(null, m.id, draft?.id ?? null, randomUUID(), "edit")}>

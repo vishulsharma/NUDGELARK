@@ -78,6 +78,19 @@ test('offline inbox classification, opt-out enforcement, editable versions and o
     assert.equal(await message(pm,viewer),undefined); assert.equal(await message(pm,other),undefined);
     await assert.rejects(as(editor,"update public.agency_inbox_messages set intent='negative' where id=$1",[pm]));
     await assert.rejects(as(editor,'select * from nudge_private.classify_offline_inbox_body($1)',['unsubscribe']));
+    // Paid recipe requests require the current owner and a durable,
+    // once-per-request reservation from the Member 3 UTC-month allowance.
+    const modelRequest=randomUUID();
+    assert.equal((await one(owner,'select public.inbox_model_recipe_allowed($1,null) as ok',[pm])).ok,true);
+    assert.equal((await one(other,'select public.inbox_model_recipe_allowed($1,null) as ok',[pm])).ok,false);
+    await assert.rejects(as(editor,'select public.inbox_model_recipe_allowed($1,null)',[pm]),/owner unavailable/);
+    assert.equal((await one(owner,'select public.reserve_inbox_model_recipe($1,null,$2,10) as ok',[pm,modelRequest])).ok,false);
+    await db.query("insert into nudge_private.ai_monthly_allowances(workspace_id,month_start,cap_microusd) values($1,date_trunc('month',timezone('UTC',now()))::date,20)",[n]);
+    assert.equal((await one(owner,'select public.reserve_inbox_model_recipe($1,null,$2,10) as ok',[pm,modelRequest])).ok,true);
+    assert.equal((await one(owner,'select public.reserve_inbox_model_recipe($1,null,$2,10) as ok',[pm,modelRequest])).ok,false);
+    assert.equal((await one(owner,'select public.reserve_inbox_model_recipe($1,null,$2,11) as ok',[pm,randomUUID()])).ok,false);
+    assert.equal(Number((await db.query('select reserved_microusd from nudge_private.ai_monthly_allowances where workspace_id=$1',[n])).rows[0].reserved_microusd),10);
+    await assert.rejects(as(editor,'select * from nudge_private.inbox_model_recipe_reservations'));
     const key=randomUUID();
     const p1=await generate(pm,'positive_next_step',null,key);
     assert.equal(await generate(pm,'positive_next_step',null,key),p1);
@@ -85,6 +98,7 @@ test('offline inbox classification, opt-out enforcement, editable versions and o
     await assert.rejects(generate(pm,'negative_ack',p1),/template unavailable/);
     await assert.rejects(generate(pm,'positive_next_step'),/Draft version changed/);
     const d1=await draft(p1); assert.equal(d1.origin,'offline_template'); assert.equal(d1.recipient_email,p.email);
+    assert.equal((await one(owner,'select public.reserve_inbox_model_recipe($1,null,$2,10) as ok',[pm,randomUUID()])).ok,false); // version superseded
     await assert.rejects(review(d1,'approved',editor),/owner unavailable/);
     await assert.rejects(review(d1,'approved',owner,'Modified'),/Exact current response/);
     await assert.rejects(review(d1,'approved',owner,d1.body,'different@fixture.example.test'),/Exact current response/);
