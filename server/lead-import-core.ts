@@ -1,6 +1,5 @@
 // Pure milestone-3 intake logic. The caller must derive workspaceId from Auth,
 // verify source rights, and enforce the same dedupe keys in tenant-scoped storage.
-import { isIP } from "node:net";
 export class LeadImportError extends Error {}
 
 export type LeadCandidate = {
@@ -83,7 +82,7 @@ export function normalizeDomain(value: string): string {
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash)
     throw new LeadImportError("Use a company domain or HTTPS homepage URL.");
   const domain = url.hostname.toLowerCase().replace(/^www\./, "");
-  if (domain.length > 253 || !domain.includes(".") || isIP(domain) || domain.split(".").some((part) =>
+  if (domain.length > 253 || !domain.includes(".") || /^(?:[0-9]+\.){3}[0-9]+$/.test(domain) || domain.split(".").some((part) =>
     !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part)))
     throw new LeadImportError("Invalid company domain.");
   return domain;
