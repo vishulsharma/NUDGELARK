@@ -10,6 +10,7 @@ import MatchReview from "./match-review";
 import OpportunityForm from "./opportunity-form";
 import ProfileForm from "./profile-form";
 import RatingForm from "./rating-form";
+import SignalForm from "./signal-form";
 import SourceForm from "./source-form";
 import { sourceExpired, sourceStatusAsOf } from "./source-status";
 import "./product.css";
@@ -23,6 +24,10 @@ export const metadata = {
 
 const notices: Record<string, string> = {
   "icp-saved": "Customer profile saved.",
+  "signal-saved": "Signal recorded.",
+  "signal-invalid": "Check the signal fields and use a future expiry.",
+  "signal-duplicate": "That source item is already recorded.",
+  "signal-error": "The signal could not be recorded. Check lead access and source expiry.",
   configure: "Set the Supabase and site URL environment variables to enable this workspace.",
   email: "Enter a valid email address.",
   "mail-error": "We could not send a sign-in link. Try again shortly.",
@@ -102,6 +107,13 @@ export default async function Product({ searchParams }: {
       .select("id, company, domain, service, mock, verification_status")
       .eq("workspace_id", member.workspace_id)
       .order("created_at", { ascending: false }).limit(25)
+    : { data: null, error: null };
+  const asOf = new Date(await sourceStatusAsOf()).toISOString();
+  const { data: signals, error: signalsError } = member && client
+    ? await client.from("agency_signals")
+      .select("id, headline, signal_kind, evidence_reference, observed_at, mock")
+      .eq("workspace_id", member.workspace_id).gt("expires_at", asOf)
+      .gt("permission_expires_at", asOf).order("observed_at", { ascending: false }).limit(25)
     : { data: null, error: null };
   const { data: profile, error: profileError } = member && client
     ? await client.from("agency_profiles")
@@ -233,6 +245,18 @@ export default async function Product({ searchParams }: {
                       <li key={lead.id}>{lead.company} ({lead.domain}) · {lead.service} · {lead.mock
                         ? "Mock verification" : "Email verification"}: {lead.verification_status}</li>
                     ))}</ul> : <p>No leads imported yet.</p>}
+                </section>
+                <section className="product-card">
+                  <h2>Company signals</h2>
+                  {member.role !== "viewer" && !importedLeadsError &&
+                    <SignalForm leads={importedLeads?.filter((lead) => !lead.mock) ?? []} />}
+                  {signalsError ? <p role="alert">Signals could not be loaded. Reload to retry.</p>
+                    : signals?.length ? <ul>{signals.map((signal) => (
+                      <li key={signal.id}>{signal.mock && "Synthetic · "}{signal.signal_kind}: {signal.headline}
+                        <p>Evidence: {signal.evidence_reference}</p>
+                        <time dateTime={signal.observed_at}>{new Date(signal.observed_at).toLocaleDateString("en-IN")}</time>
+                      </li>
+                    ))}</ul> : <p>No active signals.</p>}
                 </section>
                 {member.role === "owner" && (
                   <section className="product-card"><h2>Register an agency source</h2>
