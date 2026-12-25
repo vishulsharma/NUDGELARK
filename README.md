@@ -1,6 +1,6 @@
 # Nudgelark
 
-Nudgelark's real product path gives small agencies a private place to record permitted project briefs, review them and rate their relevance. A separate local demo explores portfolio matching and draft pitches using fictional data.
+Nudgelark is building an AI outbound workspace for B2B agencies. The authenticated product handles opportunity review while the outbound workflow is being implemented. See [the SaaS delivery plan](docs/PLAN.md) for milestones, checks, credentials and costs.
 
 **Status** — Nudgelark 2.2 alpha includes a separate local workspace. The 2.1.1 demo runs locally with Next.js, TypeScript and Tailwind CSS. The 17-module dashboard uses 32 fictional opportunities. All matching runs locally and every decision is simulated.
 

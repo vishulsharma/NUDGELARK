@@ -1,5 +1,7 @@
 # Delivery roadmap
 
+[The SaaS delivery plan](docs/PLAN.md) is the current implementation order. This document records the prototype and earlier product milestones.
+
 Milestone 1 is implemented locally. Milestones 2–6 remain open. Founder validation is pending.
 
 ## 1. Local agency demo
