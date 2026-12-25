@@ -285,3 +285,96 @@ follow-up gating, polling shutdown and unique fake receipts. The previous
 scheduler test now confirms mock acceptance before scheduling a follow-up.
 PGlite serializes transactions; this is not a real concurrent network/provider
 or multi-process PostgreSQL acceptance test.
+
+## Phase 4 — Inbox Intelligence (offline)
+
+The authenticated [inbox review route](../app/product/inbox/page.tsx) is at
+`/product/inbox` in the existing product shell. Active owners and editors can
+record a fictional reply against a synthetic lead, inspect its classification,
+request an offline response suggestion and edit a version. Owners alone can
+resolve possible opt-outs and approve or reject exact saved content. The page
+lists up to 25 recent messages and synthetic leads; it is a bounded rehearsal
+screen, not a live sync or full paginated inbox. No changes to the shared
+product home screen; open the route directly after signing in. The user must
+keep fixture IDs and timestamps unchanged on retries; reload for another event.
+
+### Classification and consent
+
+[Migration 20261225125000](../supabase/migrations/20261225125000_offline_inbox_intelligence.sql)
+adds immutable body/classification records keyed to the earlier reply receipt.
+The authenticated `record_offline_inbox_message(lead_id,message_id,sender,
+received_at,body)` RPC verifies the workspace, exact synthetic sender and
+bounded body (4,000 characters), deduplicates exact events, rejects conflicting
+bodies or legacy metadata-only receipt IDs, and records classification in
+one transaction. Every reply stops follow-ups through the existing receipt
+and worker cancellation path. It does not lift any existing suppression.
+
+- `positive` and `negative`: conservative explicit English intent patterns.
+- `unsubscribe`: a standalone clear opt-out creates sticky email suppression
+  through the existing policy trigger. Mixed intent with opt-out wording stays
+  in possible-unsubscribe review instead of being treated as interest.
+- `suspected_unsubscribe`: ambiguous or quoted opt-out; blocks drafting for
+  the lead until a current owner records `confirm_unsubscribe` (sticky
+  suppression) or `not_unsubscribe` using `review_offline_inbox_opt_out`.
+  Dismissal cannot remove suppression; owner revocation invalidates dismissal.
+- `out_of_office`: automatic-response pattern, no drafted response.
+- `needs_review`: mixed, uncertain or unmatched language, including suspicious
+  instruction-like content; owner can write a manual response when eligible.
+
+The rule version and reason are persisted. Rules are not a multilingual or
+statistical classifier; false positives and false negatives are possible.
+Do not use them as verified consent, a production unsubscribe detector or a
+reason to restart a sequence. All reply bodies are untrusted text; display as
+plain text, never HTML, instructions or automatic actions. Never enter actual
+customer messages in this fixture workflow.
+
+### Draft and owner review contract
+
+- `save_offline_inbox_response(message_id,previous_id,request_id,template_key,
+  subject,body)` creates an immutable version with an expected previous ID
+  and idempotent request UUID. The database resolves one of four vetted
+  templates only for matching positive/negative intents, or accepts bounded
+  explicitly human-written edits. The recipient is derived from the receipt;
+  subjects cannot contain control characters. No real model call is required.
+- `review_offline_inbox_response(draft_id,recipient_email,subject,body,decision)`
+  compares the exact visible version and requires the current active owner
+  authorization epoch. Approved content expires after at most seven days or
+  the source permission earlier. Review is append-only per version; create a
+  new version to change a decision. A new reply (including out-of-order
+  arrivals), newer draft, revoked/restored reviewer, permission expiry,
+  suppression or unresolved opt-out invalidates current approval. Only the
+  latest reply for the lead is eligible. `agency_current_inbox_response_drafts`
+  exposes the latest version and `review_is_current` (not send approval).
+- The [proposal interface](../server/inbox-response-core.ts) defaults to an
+  offline deterministic suggestion with two recipes per eligible intent.
+  An explicitly enabled, budget-reserved, timeout-bounded optional model
+  adapter can choose only a validated recipe from enumerated options; its
+  request contains no message body, email, tenant identity or free-form prompt.
+  It fails closed on unavailable budget/provider, invalid output or timeout.
+  The app does not enable an adapter or use a real model, and template text
+  is not described as a live AI-generated personalized reply. Reviewers may
+  edit the reply. A future free-form model needs a separate threat review,
+  prompt-injection and claim validation, approved data handling, provider and
+  durable budget integration; recipe selection is the current narrow contract.
+- Raw reply text, versions and review records have owner/editor-only RLS;
+  viewers cannot read them. Direct client table writes are denied. RPCs enforce
+  all policy constraints independently from the UI. Content review does not
+  create an outbound job; no dispatch capability exists for these reply drafts.
+
+### Release gates and acceptance
+
+[Inbox tests](../scripts/inbox-intelligence.test.mjs) cover two workspaces,
+owner/editor/viewer isolation, replay and collision, existing worker job
+cancellation, explicit and suspected unsubscribe, positive/negative and
+ambiguous categories, stale approvals, exact-content owner review, version
+conflicts, source expiry, immutable state and model adapter failure paths.
+These use local PGlite and mocked adapters. Production prerequisites include
+approved scoped mailbox sync, durable provider event deduplication, separately
+scoped OAuth/worker identity, real PostgreSQL concurrency checks, authorized
+model project/budget and retention policy, evaluated opt-out/intent classifier
+across languages, browser and accessibility checks, and explicit dispatch
+approval/rechecks for any future reply sender. Monitor classification ambiguity,
+opt-out/suppression consistency, stale review rates and sync lag in any future
+pilot; stop sync and drafting on an incident, preserve suppression and receipts,
+reconcile imports before resumption. No hosted migration, provider connection,
+model spend, or live email for this phase.
