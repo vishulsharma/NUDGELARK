@@ -22,37 +22,15 @@ test("missing profile service refuses a positive baseline", async () => {
   assert.equal(result.baseline.label, "insufficient_evidence");
 });
 
-test("model proposal must quote evidence actually provided", async () => {
-  const adapter = async () => ({
-    label: "possible_fit", fit_explanation: "A human should inspect the website brief.",
-    observed_facts: [{ quote: "Web design", evidence_id: "opportunity.service" }],
-    unknowns: ["Budget"],
-  });
-  const result = await evaluateLeadMatch(input, { enabled: true, adapter });
-  assert.equal(result.ai.state, "accepted");
-  assert.equal(result.ai.proposal.observed_facts[0].quote, "Web design");
-});
-
-test("invented or cross-record citations are rejected", async () => {
-  for (const fact of [
-    { quote: "Proven 50% growth", evidence_id: "opportunity.brief" },
-    { quote: "Web design", evidence_id: "other-workspace.services" },
-  ]) {
-    const result = await evaluateLeadMatch(input, { enabled: true, adapter: async () => ({
-      label: "possible_fit", fit_explanation: "This explanation is long enough.",
-      observed_facts: [fact], unknowns: [],
-    }) });
-    assert.equal(result.ai.state, "rejected");
-  }
-});
-
-test("unexpected action fields in a model response are rejected", async () => {
-  const result = await evaluateLeadMatch(input, { enabled: true, adapter: async () => ({
-    label: "possible_fit", fit_explanation: "This explanation is long enough.",
-    observed_facts: [{ quote: "Web design", evidence_id: "opportunity.service" }],
-    unknowns: [], send_email: true,
-  }) });
-  assert.equal(result.ai.state, "rejected");
+test("legacy manual-opportunity adapter remains inert even when enabled", async () => {
+  let called = false;
+  const result = await evaluateLeadMatch(input, { enabled: true, adapter: async () => {
+    called = true;
+    return { label: "possible_fit", fit_explanation: "Invented claim", observed_facts: [], unknowns: [] };
+  } });
+  assert.equal(called, false);
+  assert.equal(result.baseline.label, "possible_fit");
+  assert.equal(result.ai.state, "unavailable");
 });
 
 test("untrusted brief is bounded and cannot switch on the model", async () => {
@@ -61,21 +39,4 @@ test("untrusted brief is bounded and cannot switch on the model", async () => {
   }, { adapter: () => { throw new Error("called"); } });
   assert.equal(result.ai.state, "disabled");
   assert.equal(result.evidence.find((item) => item.id === "opportunity.brief").text.length, 1200);
-});
-
-test("oversized, failing and timed-out model results leave baseline available", async () => {
-  const oversized = await evaluateLeadMatch(input, { enabled: true, adapter: async () => ({
-    label: "possible_fit", fit_explanation: "x".repeat(501),
-    observed_facts: [{ quote: "Web design", evidence_id: "opportunity.service" }], unknowns: [],
-  }) });
-  assert.equal(oversized.ai.state, "rejected");
-  const failed = await evaluateLeadMatch(input, { enabled: true, adapter: async () => { throw new Error("offline"); } });
-  assert.equal(failed.ai.state, "unavailable");
-  let aborted = false;
-  const timedOut = await evaluateLeadMatch(input, { enabled: true, timeoutMs: 100, adapter: async (_input, signal) => new Promise((resolve) => {
-    signal.addEventListener("abort", () => { aborted = true; resolve(null); }, { once: true });
-  }) });
-  assert.equal(timedOut.ai.state, "unavailable");
-  assert.equal(aborted, true);
-  assert.equal(timedOut.baseline.label, "possible_fit");
 });

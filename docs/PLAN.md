@@ -58,3 +58,65 @@ Only a human can accept a suggestion. The handoff transaction creates or finds a
 Run `node --test scripts/offline-discovery.test.mjs` and build before running the dedicated signed-in Edge suite above. The scheduler, data and handoff are local fixtures. Get explicit owner approval before connecting TheirStack or Hunter.
 
 Local checks passed with `pnpm.cmd lint`, `pnpm.cmd typecheck`, `node --test --test-concurrency=2 scripts/*.test.mjs` (24 tests), `pnpm.cmd build`, and `pnpm.cmd exec playwright test --config playwright.discovery.config.ts` (two signed-in Edge tests). A separate embedded PostgreSQL check with Member 3's migration from `882ff09` confirmed that the synthetic lead can enter qualification review and that durable CRM creation rejects it. Hosted migrations and an integrated Member 3 browser flow remain unverified.
+
+### Milestone 5 · Member 3 local verification
+
+- Imported lead scoring now uses saved agency/ICP service categories, active
+  same-lead signals and recorded verification, with scoped evidence,
+  explanations and explicit unknowns. A model may only prioritize validated
+  reasons; optional calls require budget reservation and bounded execution.
+  The legacy optional opportunity model was disabled because it lacks the
+  scoped budget contract. No provider is configured or called.
+- Imported lead review and idempotent CRM handoff are durable, human-driven
+  and tenant-scoped; mock leads cannot enter the real CRM. Immutable
+  deterministic email/LinkedIn/X proposals include source snapshots and
+  version-specific owner content decisions. Social channels stay manual;
+  content review does not authorize dispatch.
+- Local checks: `pnpm install --frozen-lockfile --ignore-scripts` passed;
+  `pnpm lint` and `pnpm typecheck` passed; `node --test --test-concurrency=2 scripts/*.test.mjs`
+  passed all 32 tests (including 15 AI checks and the CRM database suite).
+  No paid provider, hosted database or outbound message was used.
+- Merge coordination, missing live budget ledger, provider setup, sender-bound
+  dispatch approval and authenticated browser checks are documented in
+  [AI/CRM handoff](AI-CRM-HANDOFF.md). Migration 20261225074000 is verified in
+  local PGlite only; hosted application requires owner release approval.
+- The initial production build exposed an inherited browser-incompatible
+  `node:net` import in the CSV parser. The exact already-existing parser
+  fix from Member 2 (`a924d9f`, also on Member 1's branch) is included to
+  unblock builds; the three lead-import tests passed again. Member 1's
+  planned glob-based CI command will include the new milestone tests.
+- Final `NEXT_TELEMETRY_DISABLED=1 pnpm build` passed after that correction,
+  including TypeScript and route generation. A local production HTTP smoke
+  returned the expected unconfigured `/product` state. The signed-in
+  responsive and keyboard browser checks were not run: this executor has no
+  supported Playwright Edge browser or authorized hosted test configuration.
+  The authenticated AI/CRM browser fixture remains an integration follow-up.
+
+### Milestone 5 · Member 3 follow-up
+
+- Added an operator-approved, default-deny UTC-month budget ledger with
+  atomic worst-case reservations in `20261225075000_ai_budget.sql`. The
+  server-side reservation helper uses the signed-in session; no provider or
+  spending cap is configured. An offline failure test confirms a committed
+  reservation remains charged against the allowance and blocks another call.
+- Added permanent content approval revocation across role changes and
+  membership recreation in `20261225080000_draft_review_membership_epoch.sql`.
+  Pre-migration reviews remain historical and require a new version and review.
+- Frozen dependencies installed; lint and typecheck passed. The full local
+  Node regression command (`node --test --test-concurrency=2 scripts/*.test.mjs`)
+  passed 34/34. CI uses the same glob-based command as Member 1.
+- All 21 migrations from current Member 2, 3 and 4 branches applied in
+  timestamp order in a temporary local PGlite database. No branch was merged
+  and no remote database was touched.
+- Hosted migrations, provider selection and actual cost reconciliation,
+  independent hosted concurrent-session tests, approved spending caps, and
+  Member 4's exact sender-bound dispatch integration are still release gates.
+  No external provider, outbound message or production environment was used.
+- Production build and offline authenticated AI/CRM browser suite passed:
+  2/2 focused scenarios (390px, keyboard, cited score, qualified lead CRM,
+  deal stage persistence, approval supersession, tenant isolation and
+  synthetic-only social drafts). Existing prototype browser coverage passed
+  across the run and targeted rechecks (36 cases). Reused Member 2's current
+  landing-page selector; two intermittent mobile timeouts in a concurrent
+  rerun passed when tested serially. Temporary local Chromium was used because
+  Edge was not installed; hosted browser and actual delivery remain unverified.

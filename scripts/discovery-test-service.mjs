@@ -1,4 +1,4 @@
-// Test-only loopback Auth and REST fixture. Lead reads and writes use real
+// Test-only loopback Auth and REST fixture shared by discovery and AI/CRM. Reads and writes use real
 // embedded PostgreSQL with the same migrations and authenticated role.
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
@@ -29,16 +29,21 @@ function asUser(user, run) {
 }
 
 const identities = new Map();
-for (const name of ["north", "south"]) {
+for (const name of ["north", "south", "mock"]) {
   const user = {
     id: randomUUID(), email: name + "@fixture.example.test", aud: "authenticated",
     role: "authenticated", app_metadata: {}, user_metadata: {},
     created_at: new Date().toISOString(),
   };
   await db.query("insert into auth.users values ($1)", [user.id]);
-  await asUser(user, tx => tx.query("select public.create_agency_workspace($1)", [
-    name === "north" ? "North Test Agency" : "South Test Agency",
+  const { rows: [{ workspace_id }] } = await asUser(user, tx => tx.query("select public.create_agency_workspace($1) as workspace_id", [
+    name[0].toUpperCase() + name.slice(1) + " Test Agency",
   ]));
+  const evidence = { version: 1, dimensions: { industries: [], regions: [], services: [{ value: "Design", count: 3 }], size_bands: [] } };
+  await asUser(user, async tx => {
+    await tx.query("update public.agency_profiles set services='Design' where workspace_id=$1", [workspace_id]);
+    await tx.query("insert into public.agency_icps(workspace_id, name, services, sample_size, source_evidence) values($1,'Design customer profile','Design',3,$2)", [workspace_id, JSON.stringify(evidence)]);
+  });
   identities.set(user.email, user);
 }
 
@@ -59,13 +64,26 @@ async function readJson(req) {
 
 async function rest(user, req, url, reply) {
   const table = url.pathname.split("/").at(-1);
-  const workspace = url.searchParams.get("workspace_id")?.slice(3);
+  const eq = key => url.searchParams.get(key)?.startsWith("eq.") ? url.searchParams.get(key).slice(3) : null;
+  const gt = key => url.searchParams.get(key)?.startsWith("gt.") ? url.searchParams.get(key).slice(3) : null;
+  const lte = key => url.searchParams.get(key)?.startsWith("lte.") ? url.searchParams.get(key).slice(4) : null;
+  const list = key => url.searchParams.get(key)?.startsWith("in.(") ? url.searchParams.get(key).slice(4, -1).split(",") : null;
+  const workspace = eq("workspace_id");
+  const singleton = req.headers.accept?.includes("vnd.pgrst.object");
+  const read = async (sql, args) => {
+    const { rows } = await asUser(user, tx => tx.query(sql, args));
+    return reply(200, singleton ? rows[0] ?? null : rows);
+  };
   if (req.method === "POST" && url.pathname.startsWith("/rest/v1/rpc/")) {
     const body = await readJson(req);
     const calls = {
       save_offline_discovery_brief: ["select public.save_offline_discovery_brief($1,$2) as result", [body.target_service, body.target_freshness]],
       set_offline_discovery_enabled: ["select public.set_offline_discovery_enabled($1) as result", [body.target_enabled]],
       run_due_offline_discovery: ["select public.run_due_offline_discovery() as result", []],
+      set_imported_lead_review: ["select public.set_imported_lead_review($1,$2) as result", [body.lead_id, body.status]],
+      create_deal_from_lead: ["select public.create_deal_from_lead($1) as result", [body.lead_id]],
+      create_lead_draft: ["select public.create_lead_draft($1,$2,$3) as result", [body.lead_id, body.channel, body.style]],
+      review_lead_draft: ["select public.review_lead_draft($1,$2) as result", [body.draft_version_id, body.decision]],
       accept_offline_discovery: ["select public.accept_offline_discovery($1) as result", [body.candidate_id]],
     };
     if (!Object.hasOwn(calls, table)) return reply(404, { message: "Unsupported fixture RPC" });
@@ -93,37 +111,74 @@ async function rest(user, req, url, reply) {
     });
     return reply(201, req.headers.accept?.includes("vnd.pgrst.object") ? saved[0] : saved);
   }
+  if (req.method === "POST" && table === "agency_signals") {
+    const record = await readJson(req);
+    const columns = ["workspace_id","lead_id","signal_kind","headline","evidence_reference","source_kind","source_record_id","permission_reference","permission_expires_at","observed_at","expires_at"];
+    await asUser(user, tx => tx.query(
+      `insert into public.agency_signals(${columns.join(",")}) values (${columns.map((_, i) => "$" + (i+1)).join(",")})`,
+      columns.map(key => record[key])));
+    return reply(201, null);
+  }
+  if (req.method === "PATCH" && ["agency_deals", "agency_leads"].includes(table)) {
+    const body = await readJson(req);
+    const isDeal = table === "agency_deals";
+    const sql = isDeal
+      ? "update public.agency_deals set stage=$1 where workspace_id=$2 and id=$3 returning id"
+      : "update public.agency_leads set verification_status=$1 where workspace_id=$2 and id=$3 returning id";
+    return read(sql, [isDeal ? body.stage : body.verification_status, workspace, eq("id")]);
+  }
   if (req.method === "HEAD" && table === "agency_opportunities")
     return reply(200, null, { "content-range": "*/0" });
   if (req.method !== "GET") return reply(404, { message: "Unsupported fixture method" });
   const queries = {
     agency_memberships: ["select workspace_id, role from public.agency_memberships where user_id=$1 and active", [url.searchParams.get("user_id")?.slice(3)]],
     agency_workspaces: ["select name from public.agency_workspaces where id=$1", [url.searchParams.get("id")?.slice(3)]],
-    agency_profiles: ["select services, target_customers, minimum_budget_inr from public.agency_profiles where workspace_id=$1", [workspace]],
+    agency_profiles: ["select workspace_id, services, target_customers, minimum_budget_inr from public.agency_profiles where workspace_id=$1", [workspace]],
+    agency_icps: ["select * from public.agency_icps where workspace_id=$1", [workspace]],
     agency_leads: [
-      "select id, company, domain, service, mock, verification_status from public.agency_leads where workspace_id=$1 and permission_expires_at>$2 order by created_at desc limit 25",
-      [workspace, url.searchParams.get("permission_expires_at")?.slice(3)],
+      `select * from public.agency_leads where workspace_id=$1
+        and ($2::timestamptz is null or permission_expires_at>$2)
+        and ($3::uuid is null or id=$3) and ($4::uuid[] is null or id=any($4))
+        and ($5::text is null or source_kind=$5) and ($6::text is null or provider_record_id=$6)
+        order by created_at desc limit 25`,
+      [workspace, gt("permission_expires_at"), eq("id"), list("id"), eq("source_kind"), eq("provider_record_id")],
     ],
+    agency_lead_reviews: ["select * from public.agency_lead_reviews where workspace_id=$1 and lead_id=any($2::uuid[])", [workspace, list("lead_id")]],
+    agency_deals: [`select * from public.agency_deals where workspace_id=$1
+      and ($2::uuid[] is null or lead_id=any($2)) and ($3::uuid[] is null or opportunity_id=any($3))
+      order by created_at desc limit 100`, [workspace, list("lead_id"), list("opportunity_id")]],
+    agency_current_drafts: ["select * from public.agency_current_drafts where workspace_id=$1 and lead_id=any($2::uuid[])", [workspace,list("lead_id")]],
+    agency_draft_versions: ["select id from public.agency_draft_versions where workspace_id=$1 and id=$2", [workspace,eq("id")]],
+    agency_opportunities: ["select * from public.agency_opportunities where workspace_id=$1 and ($2::uuid[] is null or id=any($2)) order by captured_at desc limit 50", [workspace,list("id")]],
+    agency_audit_events: ["select * from public.agency_audit_events where workspace_id=$1 order by occurred_at desc,id desc limit 20", [workspace]],
     agency_discovery_briefs: ["select * from public.agency_discovery_briefs where workspace_id=$1", [workspace]],
     agency_discovery_shortlist: [
       "select * from public.agency_discovery_shortlist where workspace_id=$1 and brief_revision=$2 and expires_at>$3 order by observed_at desc limit 25",
       [workspace, url.searchParams.get("brief_revision")?.slice(3), url.searchParams.get("expires_at")?.slice(3)],
     ],
     agency_signals: [
-      `select s.id, s.headline, s.signal_kind, s.evidence_reference, s.observed_at, s.mock
-       from public.agency_signals s join public.agency_leads l on (l.workspace_id, l.id)=(s.workspace_id, s.lead_id)
-       where s.workspace_id=$1 and s.expires_at>$2 and s.permission_expires_at>$3 and l.permission_expires_at>$4
+      `select s.* from public.agency_signals s
+       join public.agency_leads l on (l.workspace_id, l.id)=(s.workspace_id, s.lead_id)
+       where s.workspace_id=$1 and s.expires_at>$2 and s.permission_expires_at>$3
+       and ($4::timestamptz is null or l.permission_expires_at>$4)
+       and ($5::uuid[] is null or s.lead_id=any($5)) and ($6::uuid is null or s.lead_id=$6)
+       and ($7::boolean is null or s.mock=$7)
+       and ($8::timestamptz is null or s.observed_at<=$8)
        order by s.observed_at desc limit 25`,
-      [workspace, url.searchParams.get("expires_at")?.slice(3), url.searchParams.get("permission_expires_at")?.slice(3),
-        url.searchParams.get("agency_leads.permission_expires_at")?.slice(3)],
+      [workspace, gt("expires_at"), gt("permission_expires_at"), gt("agency_leads.permission_expires_at"),
+        list("lead_id"), eq("lead_id"), eq("mock"), lte("observed_at")],
     ],
   };
   if (Object.hasOwn(queries, table)) {
     const [sql, parameters] = queries[table];
     const { rows } = await asUser(user, tx => tx.query(sql, parameters));
-    return reply(200, req.headers.accept?.includes("vnd.pgrst.object") ? rows[0] : rows);
+    const columns = url.searchParams.get("select")?.split(",");
+    const result = columns && columns.every(column => /^[a-z_]+$/.test(column))
+      ? rows.map(row => Object.fromEntries(columns.filter(column => Object.hasOwn(row, column)).map(column => [column, row[column]])))
+      : rows;
+    return reply(200, singleton ? result[0] ?? null : result);
   }
-  const emptyTables = ["agency_icps", "agency_sources", "agency_opportunities", "agency_deals", "agency_audit_events"];
+  const emptyTables = ["agency_sources"];
   return emptyTables.includes(table) ? reply(200, []) : reply(404, { message: "Unsupported fixture table" });
 }
 
@@ -169,6 +224,7 @@ createServer(async (req, res) => {
     if (url.pathname.startsWith("/rest/v1/")) return await rest(user, req, url, reply);
     return reply(404, { message: "Unknown fixture route" });
   } catch (error) {
+    console.error("Fixture request failed", req.method, url.pathname, error.code ?? "", error.message);
     return reply(error.code === "23505" ? 409 : 400, {
       code: error.code ?? "fixture_error", message: "Fixture request failed",
     });
