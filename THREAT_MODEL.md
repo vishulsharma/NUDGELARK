@@ -33,6 +33,13 @@ citation identifiers. The [qualification tests](scripts/lead-qualification.test.
 exercise unsupported citations, injection data, quota refusal, concurrency and
 provider failure. The [CRM isolation tests](scripts/ai-crm-isolation.test.mjs)
 cover database role checks, idempotent handoff and version-specific decisions.
-No live model, dispatch provider, durable spend ledger or hosted migration
-verification is claimed. Exact sender/dispatch approval is still Member 4's
-responsibility; content review by itself cannot authorize sending.
+The [budget ledger test](scripts/ai-budget.test.mjs) exercises default denial,
+role and tenant boundaries, invalid limits, cap exhaustion and recorded
+reservations. The [membership epoch test](scripts/draft-review-epoch.test.mjs)
+exercises prior approvals, revocation/restoration, role changes and recreation.
+The reservation RPC cannot trigger a provider, but authorized owners/editors
+can exhaust their own workspace's allowance; add abuse limits before enabling
+live model execution. Hosted concurrent-session checks, actual provider cost
+accounting and migration verification remain open. Exact sender/dispatch
+approval is still Member 4's responsibility; content review by itself cannot
+authorize sending.

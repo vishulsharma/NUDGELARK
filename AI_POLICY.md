@@ -39,8 +39,11 @@ recorded service categories and active same-lead evidence; unknown data stays
 unknown. An optional model can prioritize existing reasons by ID only. It
 receives no source prose or contact details and cannot change the baseline
 score or invent claims. A worst-case cost reservation is required before any
-enabled call; the application currently makes no model requests. The offline
-reservation fixture is not a production ledger.
+enabled call; the application currently makes no model requests. The private
+UTC-month allowance and reservation ledger deny by default and atomically
+reserve the worst-case cost before a request. Unknown outcomes retain the
+reservation. Provider execution, actual cost reconciliation, separately
+approved caps and hosted concurrency checks remain release gates.
 
 Fixed email and manual social draft templates use only current lead company
 and service evidence, persist the exact proposal and require owner content

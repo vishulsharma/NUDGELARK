@@ -115,3 +115,11 @@ Use invented examples throughout. No external calls or real recipients are neede
 | How will founders evaluate the pilot? | [PILOT_PLAYBOOK.md](PILOT_PLAYBOOK.md) |
 
 The first audience is Indian web and marketing agencies with 2–20 staff. This is a hypothesis for customer interviews. Brand clearance, pricing and demand remain open.
+
+### Offline authenticated AI/CRM browser checks
+
+After a production build, run `pnpm exec playwright test --config=playwright.ai-crm.config.ts`.
+The suite uses synthetic sign-in identities, a loopback Auth/REST fixture and
+the actual migrations in an in-memory PGlite database. It does not contact
+Supabase, send mail or use a paid model. Microsoft Edge is the default; set
+`NUDGELARK_BROWSER_PATH` to an installed Chromium executable to use Chromium.

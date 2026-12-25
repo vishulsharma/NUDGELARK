@@ -50,8 +50,11 @@ See [AI_POLICY.md](AI_POLICY.md) for decisions and [THREAT_MODEL.md](THREAT_MODE
 ## Member 3 · Local qualification and CRM
 
 Imported lead scoring is deterministic and tenant-scoped. The model adapter
-contract is optional and disabled until a provider and durable per-workspace
-budget reservation are approved. Draft proposals are immutable database
-versions with owner content-review metadata; they are not delivery approvals.
+contract is optional and disabled. A private database ledger atomically
+reserves worst-case costs against an operator-approved UTC-month allowance for
+an active workspace editor or owner; the server adapter fails closed. No
+allowance is created by the migration. Draft proposals are immutable database
+versions with owner content-review metadata bound to the reviewer's membership
+epoch; they are not delivery approvals.
 See [the AI/CRM handoff](docs/AI-CRM-HANDOFF.md) for the exact boundaries,
 migration and Member 4 integration contract.

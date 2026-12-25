@@ -33,3 +33,16 @@ Record actor, workspace, action, resource ID, policy version, decision, timestam
 4. Fix the cause, add a regression test and reconcile pending deliveries before controlled restart. Document impact and follow-up owners.
 
 Publish a monitored private reporting address before public beta. See [THREAT_MODEL.md](THREAT_MODEL.md).
+
+
+## Member 3 local approval and cost controls
+
+The private allowance and reservation ledger is not accessible for direct
+client reads or writes. Reservations derive the actor from the signed-in
+session and require active owner/editor membership in the target workspace.
+No cap is configured automatically; failed or ambiguous requests retain the
+reservation. Only approved operator actions may create or change allowances.
+The product does not currently execute a live provider. Content-only draft
+approvals are invalidated permanently when the reviewer's membership epoch
+changes; historical decisions are retained. Hosted concurrency, billing
+reconciliation and a separately authorized dispatch identity remain open.

@@ -67,3 +67,32 @@ Place secrets in the gitignored local environment or an approved secret manager,
   responsive and keyboard browser checks were not run: this executor has no
   supported Playwright Edge browser or authorized hosted test configuration.
   The authenticated AI/CRM browser fixture remains an integration follow-up.
+
+### Milestone 5 · Member 3 follow-up
+
+- Added an operator-approved, default-deny UTC-month budget ledger with
+  atomic worst-case reservations in `20261225075000_ai_budget.sql`. The
+  server-side reservation helper uses the signed-in session; no provider or
+  spending cap is configured. An offline failure test confirms a committed
+  reservation remains charged against the allowance and blocks another call.
+- Added permanent content approval revocation across role changes and
+  membership recreation in `20261225080000_draft_review_membership_epoch.sql`.
+  Pre-migration reviews remain historical and require a new version and review.
+- Frozen dependencies installed; lint and typecheck passed. The full local
+  Node regression command (`node --test --test-concurrency=2 scripts/*.test.mjs`)
+  passed 34/34. CI uses the same glob-based command as Member 1.
+- All 21 migrations from current Member 2, 3 and 4 branches applied in
+  timestamp order in a temporary local PGlite database. No branch was merged
+  and no remote database was touched.
+- Hosted migrations, provider selection and actual cost reconciliation,
+  independent hosted concurrent-session tests, approved spending caps, and
+  Member 4's exact sender-bound dispatch integration are still release gates.
+  No external provider, outbound message or production environment was used.
+- Production build and offline authenticated AI/CRM browser suite passed:
+  2/2 focused scenarios (390px, keyboard, cited score, qualified lead CRM,
+  deal stage persistence, approval supersession, tenant isolation and
+  synthetic-only social drafts). Existing prototype browser coverage passed
+  across the run and targeted rechecks (36 cases). Reused Member 2's current
+  landing-page selector; two intermittent mobile timeouts in a concurrent
+  rerun passed when tested serially. Temporary local Chromium was used because
+  Edge was not installed; hosted browser and actual delivery remain unverified.
