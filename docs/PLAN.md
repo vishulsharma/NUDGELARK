@@ -34,3 +34,36 @@ Place secrets in the gitignored local environment or an approved secret manager,
 - ICP implemented locally. The product derives editable suggestions from a bounded customer CSV and saves aggregate evidence counts. The preview sample is fictional and cannot be saved through the form. Six parser and database tests pass. Aggregate counts remain workspace assertions under direct database access. Real customer data and hosted browser verification are pending.
 - Leads implemented locally with bounded CSV ingest, source assertions, expiry, workspace deduplication and replay recovery. The licensed provider and verifier are offline mocks. CSV contacts remain unknown until a real verifier is integrated. Four parser and database tests pass. Live license and provider configuration remain open.
 - Signals implemented locally for agency-supplied hiring, news and website observations. Records link to tenant leads and include provenance and expiry. The isolation test covers replay, revocation, stale evidence and cross-tenant access. Automated feeds still need provider selection and authorization.
+
+### Milestone 5 · Member 3 local verification
+
+- Imported lead scoring now uses saved agency/ICP service categories, active
+  same-lead signals and recorded verification, with scoped evidence,
+  explanations and explicit unknowns. A model may only prioritize validated
+  reasons; optional calls require budget reservation and bounded execution.
+  The legacy optional opportunity model was disabled because it lacks the
+  scoped budget contract. No provider is configured or called.
+- Imported lead review and idempotent CRM handoff are durable, human-driven
+  and tenant-scoped; mock leads cannot enter the real CRM. Immutable
+  deterministic email/LinkedIn/X proposals include source snapshots and
+  version-specific owner content decisions. Social channels stay manual;
+  content review does not authorize dispatch.
+- Local checks: `pnpm install --frozen-lockfile --ignore-scripts` passed;
+  `pnpm lint` and `pnpm typecheck` passed; `node --test --test-concurrency=2 scripts/*.test.mjs`
+  passed all 32 tests (including 15 AI checks and the CRM database suite).
+  No paid provider, hosted database or outbound message was used.
+- Merge coordination, missing live budget ledger, provider setup, sender-bound
+  dispatch approval and authenticated browser checks are documented in
+  [AI/CRM handoff](AI-CRM-HANDOFF.md). Migration 20261225074000 is verified in
+  local PGlite only; hosted application requires owner release approval.
+- The initial production build exposed an inherited browser-incompatible
+  `node:net` import in the CSV parser. The exact already-existing parser
+  fix from Member 2 (`a924d9f`, also on Member 1's branch) is included to
+  unblock builds; the three lead-import tests passed again. Member 1's
+  planned glob-based CI command will include the new milestone tests.
+- Final `NEXT_TELEMETRY_DISABLED=1 pnpm build` passed after that correction,
+  including TypeScript and route generation. A local production HTTP smoke
+  returned the expected unconfigured `/product` state. The signed-in
+  responsive and keyboard browser checks were not run: this executor has no
+  supported Playwright Edge browser or authorized hosted test configuration.
+  The authenticated AI/CRM browser fixture remains an integration follow-up.

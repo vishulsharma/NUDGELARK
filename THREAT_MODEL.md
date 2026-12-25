@@ -24,3 +24,15 @@ Assets include mailbox access, prospect records, private portfolios, approvals, 
 The `/product` foundation has a local database isolation test for two accounts, blocked membership escalation, opportunity read and write isolation, a read-only member and revocation. Rating tests reject invalid reason codes, cross-workspace and viewer writes, forged actor/timestamp metadata and malformed null states; the latest rating determines per-workspace counts. Audit tests check mutation events, cross-workspace visibility and blocked client writes. A local deletion test verifies that an editor's opportunity remains after their Auth user is removed. Supabase accepted email requests, but the hosted auth callback and signed-in rating flow have not been tested end to end. Source permission claims are self-reported; owner deletion, full retention and recovery remain release gates before handling real customer data at scale.
 
 A message accepted by a provider may be impossible to recall. Make this clear at approval. An incomplete source can still lead to an inaccurate recommendation. Show the source and unknowns to the reviewer. Revisit this table whenever a new integration, permission or data type is added.
+
+## Member 3 local changes
+
+The imported lead core refuses out-of-scope, expired or mismatched synthetic
+evidence, and its optional model output is restricted to allowed reason and
+citation identifiers. The [qualification tests](scripts/lead-qualification.test.mjs)
+exercise unsupported citations, injection data, quota refusal, concurrency and
+provider failure. The [CRM isolation tests](scripts/ai-crm-isolation.test.mjs)
+cover database role checks, idempotent handoff and version-specific decisions.
+No live model, dispatch provider, durable spend ledger or hosted migration
+verification is claimed. Exact sender/dispatch approval is still Member 4's
+responsibility; content review by itself cannot authorize sending.

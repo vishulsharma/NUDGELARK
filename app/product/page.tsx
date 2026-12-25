@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { productClient, productConfigured } from "../../server/product";
 import { matchLead } from "../../server/lead-matching";
+import { buildQualification } from "../../server/lead-qualification-core";
 import { createAgency, reviewOpportunity, sendSignIn, setSourceEnabled, signOut } from "./actions";
 import DealHandoffForm from "./deal-handoff-form";
 import IcpWorkbench from "./icp-workbench";
 import ImportForm from "./import-form";
 import LeadImportWorkbench from "./lead-import-workbench";
+import LeadCrmReview, { DealStageForm } from "./lead-crm-review";
 import MatchReview from "./match-review";
 import OpportunityForm from "./opportunity-form";
 import ProfileForm from "./profile-form";
+import QualificationReview from "./qualification-review";
 import RatingForm from "./rating-form";
 import SignalForm from "./signal-form";
 import SourceForm from "./source-form";
@@ -60,6 +63,16 @@ const notices: Record<string, string> = {
   "deal-saved": "Qualified opportunity added to your workspace CRM.",
   "deal-invalid": "The CRM handoff was invalid. Reload and try again.",
   "deal-error": "The CRM handoff could not be completed. Reload and try again.",
+  "lead-review-saved": "Lead review saved.",
+  "lead-review-error": "Lead review could not be saved. Check evidence permission and your access.",
+  "lead-deal-saved": "Qualified imported lead added to CRM.",
+  "lead-deal-error": "Lead could not be handed off. Check its review and source permission.",
+  "deal-stage-saved": "Deal stage saved.",
+  "deal-stage-error": "Deal stage could not be changed.",
+  "draft-created": "A new immutable draft proposal was created.",
+  "draft-error": "Draft could not be created. Check qualification and source permission.",
+  "draft-reviewed": "Draft content decision saved. No sending is authorized.",
+  "draft-review-error": "Draft review could not be saved. Check that this version is current and eligible.",
 };
 
 const auditLabels: Record<string, string> = {
@@ -70,6 +83,9 @@ const auditLabels: Record<string, string> = {
   "opportunity.rated": "Opportunity relevance rated",
   "deal.created": "Qualified lead added to CRM",
   "deal.stage_changed": "CRM deal stage changed",
+  "lead.reviewed": "Imported lead reviewed",
+  "draft.created": "Draft proposal created",
+  "draft.reviewed": "Draft content reviewed",
 };
 
 export default async function Product({ searchParams }: {
@@ -99,34 +115,50 @@ export default async function Product({ searchParams }: {
     : { data: null };
   const { data: customerIcp, error: customerIcpError } = member && client && member.role !== "viewer"
     ? await client.from("agency_icps")
-      .select("name, industries, regions, services, size_bands, sample_size, source_evidence, source_imported_at")
+      .select("workspace_id, name, industries, regions, services, size_bands, sample_size, source_evidence, source_imported_at")
       .eq("workspace_id", member.workspace_id).maybeSingle()
     : { data: null, error: null };
+  const sourceAsOf = await sourceStatusAsOf();
+  const asOf = new Date(sourceAsOf).toISOString();
   const { data: importedLeads, error: importedLeadsError } = member && client
     ? await client.from("agency_leads")
-      .select("id, company, domain, service, mock, verification_status")
-      .eq("workspace_id", member.workspace_id)
+      .select("workspace_id, id, company, domain, service, brief, mock, verification_status, permission_expires_at, source_reference")
+      .eq("workspace_id", member.workspace_id).gt("permission_expires_at", asOf)
       .order("created_at", { ascending: false }).limit(25)
     : { data: null, error: null };
-  const asOf = new Date(await sourceStatusAsOf()).toISOString();
-  const { data: signals, error: signalsError } = member && client
+  const { data: signals, error: signalsError } = member && client && importedLeads?.length
     ? await client.from("agency_signals")
-      .select("id, headline, signal_kind, evidence_reference, observed_at, mock")
-      .eq("workspace_id", member.workspace_id).gt("expires_at", asOf)
-      .gt("permission_expires_at", asOf).order("observed_at", { ascending: false }).limit(25)
+      .select("workspace_id, lead_id, id, headline, signal_kind, evidence_reference, observed_at, mock, expires_at, permission_expires_at")
+      .eq("workspace_id", member.workspace_id).in("lead_id", importedLeads.map((lead) => lead.id)).gt("expires_at", asOf)
+      .gt("permission_expires_at", asOf).lte("observed_at", asOf).order("observed_at", { ascending: false }).limit(25)
     : { data: null, error: null };
+  const visibleSignals = signals?.filter((signal) => importedLeads?.some((lead) => lead.id === signal.lead_id && lead.mock === signal.mock)) ?? [];
   const { data: profile, error: profileError } = member && client
     ? await client.from("agency_profiles")
-        .select("services, target_customers, minimum_budget_inr")
+        .select("workspace_id, services, target_customers, minimum_budget_inr")
         .eq("workspace_id", member.workspace_id).single()
     : { data: null, error: null };
+  const qualificationEntries = member && client && member.role !== "viewer" &&
+      !importedLeadsError && !customerIcpError && !profileError && profile
+    ? await Promise.all((importedLeads ?? []).map(async (lead) => {
+      const { data: activeSignals, error } = await client.from("agency_signals")
+        .select("workspace_id, lead_id, id, signal_kind, headline, evidence_reference, mock, observed_at, expires_at, permission_expires_at")
+        .eq("workspace_id", member.workspace_id).eq("lead_id", lead.id)
+        .eq("mock", lead.mock).gt("expires_at", asOf).gt("permission_expires_at", asOf)
+        .lte("observed_at", asOf).order("observed_at", { ascending: false }).limit(25);
+      return [lead.id, error ? null : buildQualification({
+        workspace_id: member.workspace_id, profile, icp: customerIcp, lead,
+        signals: activeSignals ?? [], asOf: sourceAsOf,
+      })] as const;
+    }))
+    : [];
+  const qualifications = new Map(qualificationEntries);
   const { data: sources, error: sourcesError } = member && client
     ? await client.from("agency_sources")
         .select("id, label, kind, permission_evidence, permission_expires_at, enabled, created_at")
         .eq("workspace_id", member.workspace_id)
         .order("created_at", { ascending: false })
     : { data: null, error: null };
-  const sourceAsOf = await sourceStatusAsOf();
   const sourceLabels = new Map(sources?.map((source) => [source.id, source.label]) ?? []);
   const importableSources = sources?.filter((source) =>
     source.enabled && !sourceExpired(source.permission_expires_at, sourceAsOf)) ?? [];
@@ -143,6 +175,43 @@ export default async function Product({ searchParams }: {
         .in("opportunity_id", opportunities.map((lead) => lead.id))
     : { data: null, error: null };
   const dealsByOpportunity = new Map(deals?.map((deal) => [deal.opportunity_id, deal]) ?? []);
+  const [leadReviewsResult, leadDealsResult, draftsResult] = member && client && importedLeads?.length
+    ? await Promise.all([
+        client.from("agency_lead_reviews").select("lead_id, status, reviewed_at")
+          .eq("workspace_id", member.workspace_id).in("lead_id", importedLeads.map((lead) => lead.id)),
+        client.from("agency_deals").select("id, lead_id, stage, created_at")
+          .eq("workspace_id", member.workspace_id).in("lead_id", importedLeads.map((lead) => lead.id)),
+        client.from("agency_current_drafts")
+          .select("id, lead_id, channel, version, style, recipient_email, recipient_label, verification_status, subject, body, evidence, permission_expires_at, mock, created_at, review_decision, reviewed_at, review_expires_at, review_is_current")
+          .eq("workspace_id", member.workspace_id).in("lead_id", importedLeads.map((lead) => lead.id)),
+      ])
+    : [{ data: null, error: null }, { data: null, error: null }, { data: null, error: null }];
+  const leadReviewsById = new Map(leadReviewsResult.data?.map((review) => [review.lead_id, review]));
+  const dealsByLead = new Map(leadDealsResult.data?.map((deal) => [deal.lead_id, deal]));
+  const draftsByLead = Map.groupBy(draftsResult.data ?? [], (draft) => draft.lead_id);
+  const leadCrmUnavailable = Boolean(leadReviewsResult.error || leadDealsResult.error || draftsResult.error);
+  const { data: pipelineDeals, error: pipelineError } = member && client
+    ? await client.from("agency_deals").select("id, lead_id, opportunity_id, stage, created_at")
+        .eq("workspace_id", member.workspace_id).order("created_at", { ascending: false }).limit(100)
+    : { data: null, error: null };
+  const pipelineLeadIds = pipelineDeals?.flatMap((deal) => deal.lead_id ? [deal.lead_id] : []) ?? [];
+  const pipelineOpportunityIds = pipelineDeals?.flatMap((deal) => deal.opportunity_id ? [deal.opportunity_id] : []) ?? [];
+  const [pipelineLeadNames, pipelineOpportunityNames] = member && client
+    ? await Promise.all([
+        pipelineLeadIds.length
+          ? client.from("agency_leads").select("id, company").eq("workspace_id", member.workspace_id)
+              .in("id", pipelineLeadIds).gt("permission_expires_at", asOf)
+          : Promise.resolve({ data: null, error: null }),
+        pipelineOpportunityIds.length
+          ? client.from("agency_opportunities").select("id, company, title").eq("workspace_id", member.workspace_id)
+              .in("id", pipelineOpportunityIds)
+          : Promise.resolve({ data: null, error: null }),
+      ])
+    : [{ data: null, error: null }, { data: null, error: null }];
+  const pipelineNames = new Map([
+    ...(pipelineLeadNames.data ?? []).map((lead) => [lead.id, lead.company] as const),
+    ...(pipelineOpportunityNames.data ?? []).map((lead) => [lead.id, `${lead.company}: ${lead.title}`] as const),
+  ]);
   const matches = profile && opportunities && !profileError && !opportunitiesError
     ? await Promise.all(opportunities.map((lead) => matchLead({
         profile: { services: profile.services, target_customers: profile.target_customers },
@@ -174,7 +243,7 @@ export default async function Product({ searchParams }: {
       </header>
       <div className="product-content">
         <div className="product-intro">
-          <p className="product-kicker">REAL PRODUCT · FOUNDATION</p>
+          <p className="product-kicker">REAL PRODUCT · LEAD ENGINE</p>
           <h1>{workspace?.name ?? "Start your agency workspace"}</h1>
           <p>Keep your agency profile and opportunities in a private workspace. Add opportunities from sources you are allowed to use, then review them with your team.</p>
         </div>
@@ -240,18 +309,28 @@ export default async function Product({ searchParams }: {
                 {member.role !== "viewer" && <LeadImportWorkbench key={member.workspace_id} />}
                 <section className="product-card">
                   <h2>Recent imported leads</h2>
+                  <p>Review up to 25 active leads against the agency profile, customer ICP and recent cited signals. Qualification and CRM handoff are separate human decisions.</p>
                   {importedLeadsError ? <p role="alert">Leads could not be loaded. Reload to retry.</p>
-                    : importedLeads?.length ? <ul>{importedLeads.map((lead) => (
-                      <li key={lead.id}>{lead.company} ({lead.domain}) · {lead.service} · {lead.mock
-                        ? "Mock verification" : "Email verification"}: {lead.verification_status}</li>
-                    ))}</ul> : <p>No leads imported yet.</p>}
+                    : importedLeads?.length ? <div className="product-leads">{importedLeads.map((lead) => (
+                      <article key={lead.id}>
+                        <p>{lead.company} ({lead.domain}) · {lead.service} · {lead.mock
+                          ? "Mock verification" : "Email verification"}: {lead.verification_status}</p>
+                        {member.role !== "viewer" && (qualifications.get(lead.id)
+                          ? <QualificationReview qualification={qualifications.get(lead.id)!} mock={lead.mock} />
+                          : <p role="alert">Qualification evidence could not be loaded. Reload to retry.</p>)}
+                        <LeadCrmReview lead={lead} review={leadReviewsById.get(lead.id) ?? null}
+                          deal={dealsByLead.get(lead.id) ?? null} drafts={draftsByLead.get(lead.id) ?? []}
+                          role={member.role} asOf={asOf}
+                          unavailable={leadCrmUnavailable || (member.role !== "viewer" && !qualifications.get(lead.id))} />
+                      </article>
+                    ))}</div> : <p>No leads imported yet.</p>}
                 </section>
                 <section className="product-card">
                   <h2>Company signals</h2>
                   {member.role !== "viewer" && !importedLeadsError &&
                     <SignalForm leads={importedLeads?.filter((lead) => !lead.mock) ?? []} />}
                   {signalsError ? <p role="alert">Signals could not be loaded. Reload to retry.</p>
-                    : signals?.length ? <ul>{signals.map((signal) => (
+                    : visibleSignals.length ? <ul>{visibleSignals.map((signal) => (
                       <li key={signal.id}>{signal.mock && "Synthetic · "}{signal.signal_kind}: {signal.headline}
                         <p>Evidence: {signal.evidence_reference}</p>
                         <time dateTime={signal.observed_at}>{new Date(signal.observed_at).toLocaleDateString("en-IN")}</time>
@@ -333,13 +412,36 @@ export default async function Product({ searchParams }: {
                         )}
                         {member.role !== "viewer" && <RatingForm key={`${lead.id}:${lead.relevance}:${lead.rejection_reason}`} id={lead.id} name={`${lead.company}: ${lead.title}`} initialRating={lead.relevance} initialReason={lead.rejection_reason} />}
                         {dealsByOpportunity.get(lead.id) ? (
-                          <p className="product-deal-state"><strong>In workspace CRM:</strong> {dealsByOpportunity.get(lead.id)!.stage.replaceAll("_", " ")} · Added {new Date(dealsByOpportunity.get(lead.id)!.created_at).toLocaleDateString("en-IN")}</p>
+                          <p className="product-deal-state"><strong>In workspace CRM:</strong> {dealsByOpportunity.get(lead.id)!.stage} · <Link href="#crm-pipeline">View pipeline</Link></p>
                         ) : !dealsError && lead.status === "qualified" && member.role !== "viewer" ? (
                           <DealHandoffForm opportunityId={lead.id} name={`${lead.company}: ${lead.title}`} />
                         ) : null}
                       </article>
                     ))}
                   </div>
+                </section>
+                <section className="product-card" id="crm-pipeline">
+                  <h2>CRM pipeline</h2>
+                  <p>Showing the 100 most recent durable deals. Stage changes update the CRM, not outreach delivery.</p>
+                  {pipelineError || pipelineLeadNames.error || pipelineOpportunityNames.error
+                    ? <p role="alert">CRM pipeline could not be loaded. Reload to retry; the new AI/CRM migration may be required.</p>
+                    : !pipelineDeals?.length ? <p>No deals yet. Qualify a lead and explicitly add it to CRM.</p>
+                      : <div className="product-pipeline">
+                        {(["qualified", "proposal", "negotiation", "won", "lost"] as const).map((stage) => {
+                          const inStage = pipelineDeals.filter((deal) => deal.stage === stage);
+                          return <section key={stage} className="product-pipeline-stage">
+                            <h3>{stage} <span>{inStage.length}</span></h3>
+                            {inStage.length ? <div className="product-leads">{inStage.map((deal) => {
+                              const company = pipelineNames.get(deal.lead_id ?? deal.opportunity_id)
+                                ?? `Source unavailable — deal ${deal.id.slice(0, 8)}`;
+                              return <article key={deal.id}>
+                                <strong>{company}</strong>
+                                <DealStageForm deal={deal} company={company} canEdit={member.role !== "viewer"} />
+                              </article>;
+                            })}</div> : <p>No deals in this stage.</p>}
+                          </section>;
+                        })}
+                      </div>}
                 </section>
                 {member.role === "owner" && (
                   <section className="product-card"><h2>Recent activity</h2>

@@ -46,3 +46,12 @@ Keep source, capture time, permitted use and expiry with each opportunity. Store
 5. Verify inbound event authenticity and deduplicate events. A reply pauses follow-ups. An opt-out suppresses future outreach and cancels pending jobs.
 
 See [AI_POLICY.md](AI_POLICY.md) for decisions and [THREAT_MODEL.md](THREAT_MODEL.md) for acceptance tests.
+
+## Member 3 · Local qualification and CRM
+
+Imported lead scoring is deterministic and tenant-scoped. The model adapter
+contract is optional and disabled until a provider and durable per-workspace
+budget reservation are approved. Draft proposals are immutable database
+versions with owner content-review metadata; they are not delivery approvals.
+See [the AI/CRM handoff](docs/AI-CRM-HANDOFF.md) for the exact boundaries,
+migration and Member 4 integration contract.

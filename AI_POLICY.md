@@ -31,3 +31,18 @@ Reviewers mark synthetic portfolio and knowledge entries verified. Changing an e
 ## Evaluation
 
 Maintain synthetic examples for a relevant lead, poor match, missing budget, instruction embedded in a reply, opt-out and duplicate event. Compare grounded claims, reviewer acceptance, classification errors and cost against the last approved version. Block release for unauthorized actions, leaked tenant data or ignored opt-outs. Version prompts, policies and models so regressions can be rolled back.
+
+## Imported lead qualification (local)
+
+The [qualification core](server/lead-qualification-core.ts) compares exact
+recorded service categories and active same-lead evidence; unknown data stays
+unknown. An optional model can prioritize existing reasons by ID only. It
+receives no source prose or contact details and cannot change the baseline
+score or invent claims. A worst-case cost reservation is required before any
+enabled call; the application currently makes no model requests. The offline
+reservation fixture is not a production ledger.
+
+Fixed email and manual social draft templates use only current lead company
+and service evidence, persist the exact proposal and require owner content
+review. Review is not authorization to send; see
+[the handoff](docs/AI-CRM-HANDOFF.md).
