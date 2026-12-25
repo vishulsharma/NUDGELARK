@@ -177,3 +177,111 @@ sequence execution.
   only owner-controlled inboxes, and verify worker retries, ambiguous sends,
   deletion/retention and incident recovery. If anything fails, keep the
   schedule paused and real execution disabled; do not reverse suppressions.
+
+## Phase 3 · Durable background mock worker and reconciliation
+
+**Outcome:** the owner can rehearse queued delivery while the worker polls a
+local database. Retrying, competing claims or restarting after a crash must
+never create a second mock provider receipt for the same step. Unknown
+outcomes must remain uncertain until authoritative reconciliation.
+
+[The additive worker migration](../supabase/migrations/20261225124000_offline_delivery_worker.sql)
+changes the meaning of a **new** scheduler `simulated` event to queue admission
+only. The transaction creates exactly one `agency_mail_delivery_jobs` row per
+step UUID. Historical simulated rows are deliberately **not** backfilled or
+replayed. Follow-ups require the preceding position's confirmed mock receipt
+and 24 hours after acceptance, plus their own current owner-approved version.
+Failed/cancelled admitted positions stop the sequence; a sequence restart
+policy has not been built. No live recipient or mailbox is eligible.
+
+### Rehearse locally
+
+From the project root with dependencies installed:
+
+```sh
+node scripts/offline-mail-worker.mjs --init-demo
+node scripts/offline-mail-worker.mjs --once
+node scripts/offline-mail-worker.mjs --loop
+```
+
+The first command initializes an isolated ignored PGlite directory
+`.nudgelark/mail-worker-demo` with two explicitly synthetic approved steps.
+It refuses to overwrite existing data. The second executes one bounded poll;
+the third polls every five seconds without overlapping cycles. Stop with
+Ctrl+C or SIGTERM. The fixture is marked with its migration signature: it
+refuses to open a different checkout's schema or a non-fixture database. A
+process lock prevents two CLI instances from opening the same fixture
+simultaneously; if a crash leaves `worker.lock`, confirm the previous process
+has stopped before removing that lock file. Never delete the database to clear
+a lease. The demo is not the app's local shortlist database, hosted Supabase,
+or a remote worker service. No URL, token, provider credentials or remote DB
+connection is accepted. The synthetic Auth session mechanism is exclusively
+for local rehearsal, never a production identity mechanism.
+
+### Job state and retry protocol
+
+- `queued` → `leased`: one claim transaction records a fresh random fencing
+  token and attempt (60-second lease, maximum three claims). Expired or replaced
+  tokens cannot submit or finalize. Workers check current owner scope and
+  originating approval/queue epochs.
+- The fake provider call is a separate committing transaction. It rechecks
+  suppression, replies, exact current content, qualification, verification,
+  source expiry, approval/queue epochs, pause and local sending window.
+  It reserves a per-local-day attempt quota atomically under the shared
+  workspace lock, conservatively counting every possible submission even
+  if it fails. No refunds; replaying a token cannot reserve twice.
+- The private fake provider ledger `nudge_private.mock_mail_receipts` has a
+  unique step UUID/idempotency key. Acceptance creates at most one receipt,
+  regardless of retries. No SMTP, HTTP, external provider or real email exists.
+  The database transaction models durable fake-provider acceptance independently
+  from the worker's subsequent finalization.
+- Definite temporary failure or definite absence after reconciliation →
+  `retry_wait` (one minute after claim 1, five minutes after claim 2).
+  Permanent failure or exhausted attempts → `failed`. A deferred claim
+  (pause/window/cap changed before submit) consumes a claim but no submission
+  quota; the three-claim bound is intentionally conservative.
+- Timeout, crash or lease expiry → `uncertain`, **never immediate retry**.
+  Reconciliation asks the mock ledger using the stable step UUID. If lookup is
+  unavailable, it remains uncertain and is eligible for another lookup after
+  one minute; that wait does not consume another send attempt. If accepted,
+  reconcile to `mock_confirmed`; if the local fake provider can definitively
+  attest absence and the prior token is fenced, retry after the backoff.
+  Real providers may not have authoritative absence or idempotent send APIs;
+  do not port the fake-provider assumptions to Gmail/Outlook.
+- Opt-out/reply/manual cancellation immediately cancels queued/retry-wait
+  work. In-flight/uncertain work records cancellation intent and remains
+  reconcilable. An already accepted receipt stays confirmed (historical truth);
+  a definitively absent attempt becomes cancelled, not retried. Stale leads,
+  reviews and revoked/restored memberships cannot submit.
+- `mock_confirmed` is a confirmed **fictional acceptance**, not real delivery.
+  Member 5 should use step/receipt UUIDs to deduplicate mock metrics separately;
+  `agency_mail_delivery_attempts` records claim, quota day, outcome and latest
+  resolution. Tenant members may read their workspace's job/attempt metadata;
+  direct writes and private executor/receipt access are denied. No email
+  bodies or credentials are copied to these ledgers or CLI logs.
+
+### Release and safety gates
+
+The [worker](../server/offline-mail-worker.mjs) runs a sequential bounded
+admit/reconcile/claim/submit/finalize cycle, with a graceful polling loop.
+The CLI calls the database as a local trusted executor with a synthetic owner
+context. A separate scoped production worker identity, real OAuth/token
+storage, provider-specific reconciliation and rate limits, secret management,
+multi-session PostgreSQL load/race tests, authorized live recipient consent,
+monitoring/alerts for old uncertain leases, and incident/rollback drills remain
+required before a hosted worker is allowed. An unknown outcome must never be
+cleared for a retry simply to unblock a sequence. Pause scheduling, stop
+worker polling, preserve receipts and reconcile before restarting after an
+incident; do not revert suppressions or replay historic steps. No scheduler UI,
+provider adapter, classification or live sending was added here.
+
+Acceptance is in [mail-worker.test.mjs](../scripts/mail-worker.test.mjs):
+two-workspace isolation, private API refusal, competing claims and lease
+fencing, accepted replay, definite retry/permanent failure/exhaustion,
+timeout-accepted and timeout-absent with unavailable lookup, persisted
+close/reopen crashes before/after submit, cancellation and opt-out during
+uncertainty, reviewer/source staleness, quota rollover, pause before submit,
+follow-up gating, polling shutdown and unique fake receipts. The previous
+scheduler test now confirms mock acceptance before scheduling a follow-up.
+PGlite serializes transactions; this is not a real concurrent network/provider
+or multi-process PostgreSQL acceptance test.

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
+import { runMockDeliveryCycle } from '../server/offline-mail-worker.mjs';
 
 const [owner,other,editor,viewer] = [1,2,3,4].map(n => `71000000-0000-4000-8000-00000000000${n}`);
 const sender = 'owner@studio.example.test';
@@ -101,11 +102,13 @@ test('current draft contract, scoped consent, timezone caps and repeatable mock 
     assert.equal(await tick(shift(early,0.5)),0); // due but outside local window
     assert.equal(await tick(morning),1);
     assert.equal((await status(first)).state,'simulated');
+    assert.equal((await runMockDeliveryCycle({db,owner,workspace:n,admit:false,testClock:()=>morning})).mockConfirmed,1);
     assert.equal((await status(second)).state,'scheduled');
     assert.equal(await tick(shift(morning,1)),0); // quota and retry
     await assert.rejects(config(false,1,'UTC'),/Time zone locked/);
     assert.equal(await tick(shift(morning,24)),1);
     assert.equal((await status(second)).state,'simulated');
+    assert.equal((await runMockDeliveryCycle({db,owner,workspace:n,admit:false,testClock:()=>shift(morning,24)})).mockConfirmed,1);
     assert.notEqual(String((await status(first)).simulated_local_day),String((await status(second)).simulated_local_day));
 
     // A subsequent position needs a newly reviewed version and 24-hour delay.
