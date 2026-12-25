@@ -54,6 +54,10 @@ test("product workspace creation, isolation, and read-only membership", async ()
       new URL("../supabase/migrations/20261224172727_account_workspace_presence.sql", import.meta.url),
       "utf8",
     ));
+    await db.exec(await readFile(
+      new URL("../supabase/migrations/20261225052025_agency_sources.sql", import.meta.url),
+      "utf8",
+    ));
     await db.query("insert into auth.users values ($1),($2),($3),($4)", [north, west, viewer, editor]);
     const asUser = (user, work) => db.transaction(async (tx) => {
       await tx.exec("set local role authenticated");
@@ -223,6 +227,66 @@ test("product workspace creation, isolation, and read-only membership", async ()
     assert.equal((await asUser(west, (tx) => tx.query(
       "select count(*)::int as count from public.agency_audit_events",
     ))).rows[0].count, 1);
+    const sourceId = (await asUser(north, (tx) => tx.query(
+      `insert into public.agency_sources
+       (workspace_id,kind,label,permission_basis,permission_evidence,permission_expires_at)
+       values ($1,'agency_inbound','Agency inbox','direct_request',
+         'Buyer sent the brief directly to this agency',now() + interval '1 day')
+       returning id`, [createdNorth],
+    ))).rows[0].id;
+    assert.equal((await asUser(west, (tx) => tx.query(
+      "select * from public.agency_sources where id=$1", [sourceId],
+    ))).rows.length, 0);
+    assert.equal((await asUser(west, (tx) => tx.query(
+      "update public.agency_sources set enabled=true where id=$1", [sourceId],
+    ))).affectedRows, 0);
+    await assert.rejects(asUser(west, (tx) => tx.query(
+      `insert into public.agency_sources
+       (workspace_id,kind,label,permission_basis,permission_evidence,permission_expires_at)
+       values ($1,'agency_inbound','Other inbox','direct_request',
+         'Other agency direct request evidence',now() + interval '1 day')`,
+      [createdNorth],
+    )));
+    const importSql = `insert into public.agency_opportunities
+      (workspace_id,company,title,service,brief,source_reference,permission_basis,
+       source_id,external_item_id)
+      values ($1,'Oak Market','Checkout rebuild','Shopify',
+        'We need a checkout rebuild before the next sale.',
+        'Inbound message ID 101',$4,$2,$3) returning id,imported_at`;
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      importSql, [createdNorth, sourceId, 'message-101', 'direct_request'],
+    )));
+    await asUser(north, (tx) => tx.query(
+      "update public.agency_sources set enabled=true where id=$1", [sourceId],
+    ));
+    const imported = (await asUser(north, (tx) => tx.query(
+      importSql, [createdNorth, sourceId, 'message-101', 'direct_request'],
+    ))).rows[0];
+    assert.ok(imported.imported_at);
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      importSql, [createdNorth, sourceId, 'message-101', 'direct_request'],
+    )), (error) => error.code === '23505');
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      importSql, [createdNorth, sourceId, 'message-102', 'authorized_other'],
+    )));
+    await assert.rejects(asUser(west, (tx) => tx.query(
+      importSql, [createdWest, sourceId, 'message-103', 'direct_request'],
+    )));
+    await asUser(north, (tx) => tx.query(
+      "update public.agency_sources set enabled=false,permission_expires_at=now()-interval '1 hour' where id=$1", [sourceId],
+    ));
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "update public.agency_sources set enabled=true where id=$1", [sourceId],
+    )));
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      importSql, [createdNorth, sourceId, 'message-104', 'direct_request'],
+    )));
+    await asUser(north, (tx) => tx.query(
+      "update public.agency_sources set enabled=true,permission_expires_at=now()+interval '1 day' where id=$1", [sourceId],
+    ));
+    assert.equal((await asUser(north, (tx) => tx.query(
+      "select count(*)::int as count from public.agency_audit_events where action in ('source.registered','source.updated')",
+    ))).rows[0].count, 4);
     assert.equal((await asUser(west, (tx) => tx.query(
       "select * from public.agency_profiles where workspace_id=$1",
       [createdNorth],
@@ -237,6 +301,12 @@ test("product workspace creation, isolation, and read-only membership", async ()
     )));
     await db.query("insert into public.agency_memberships values ($1,$2,'viewer',true)",
       [createdNorth, viewer]);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select * from public.agency_sources where id=$1", [sourceId],
+    ))).rows.length, 1);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "update public.agency_sources set enabled=false where id=$1", [sourceId],
+    ))).affectedRows, 0);
     assert.equal((await asUser(viewer, (tx) => tx.query(
       "select public.account_has_workspace() as has_workspace",
     ))).rows[0].has_workspace, true);
@@ -271,8 +341,21 @@ test("product workspace creation, isolation, and read-only membership", async ()
     assert.equal((await asUser(viewer, (tx) => tx.query(
       "select * from public.agency_opportunities where id=$1", [lead],
     ))).rows.length, 0);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select * from public.agency_sources where id=$1", [sourceId],
+    ))).rows.length, 0);
     await db.query("insert into public.agency_memberships values ($1,$2,'editor',true)",
       [createdNorth, editor]);
+    await assert.rejects(asUser(editor, (tx) => tx.query(
+      `insert into public.agency_sources
+       (workspace_id,kind,label,permission_basis,permission_evidence,permission_expires_at)
+       values ($1,'agency_export','Editor export','authorized_other',
+         'Permission stated in agency export terms',now() + interval '1 day')`,
+      [createdNorth],
+    )));
+    assert.equal((await asUser(editor, (tx) => tx.query(
+      importSql, [createdNorth, sourceId, 'message-105', 'direct_request'],
+    ))).rows.length, 1);
     const editorLead = (await asUser(editor, (tx) => tx.query(
       `insert into public.agency_opportunities
        (workspace_id,company,title,service,brief,source_reference,permission_basis)

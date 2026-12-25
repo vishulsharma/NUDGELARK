@@ -1,6 +1,6 @@
 # Nudgelark production plan
 
-This plan covers the real `/product` path. The 17-module `/dashboard` and local `/workspace` remain prototypes. The current real product is a private agency workspace for manually recording and reviewing opportunities. It does not discover leads, run AI, manage outreach, or send messages.
+This plan covers the real `/product` path. The 17-module `/dashboard` and local `/workspace` remain prototypes. The current real product is a private agency workspace for manually recording and reviewing opportunities. The build target is one complete flow: permitted discovery, evidence-backed matching, durable CRM, approved drafting, controlled sending and reply handling. Those later steps are not live yet.
 
 ## Pilot outcome and measure
 

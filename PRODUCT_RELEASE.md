@@ -19,12 +19,14 @@ This checklist applies to the Supabase-backed `/product` path. The `/dashboard` 
 
 ## Monitoring during a pilot
 
+- For agency-provided sources, track permission expiry, failed imports, duplicate item IDs and source audit events. An enabled source with expired permission must still reject imports. Source registration records an owner's assertion; it does not verify the underlying rights.
 - Watch Auth failure and email rate-limit counts, server errors, failed database actions and unexpected denials. Keep secrets, links, raw briefs and personal details out of logs.
 - Check audit event volume against successful mutations and investigate gaps. The current events cover workspace creation, profile edits, opportunity additions, review changes and relevance ratings.
 - Review storage growth and backup success on a schedule. Record who responds to alerts and how quickly.
 
 ## Rollback
 
+- If source imports fail or permission is withdrawn, disable the affected source and pause imports. Preserve source IDs and imported opportunity provenance for reconciliation; use a forward migration rather than dropping those records.
 - Keep the last known good application commit and deployment artifact. If a release causes errors, stop new traffic to that release and redeploy the known good artifact.
 - Apply database changes as forward migrations. Do not assume an old app works with a new schema: test compatibility before release. For a harmful data migration, pause writes, preserve evidence and restore an isolated backup before any production recovery decision.
 - After rollback, verify Auth, tenant isolation and the audit trail with test accounts, then reconcile any failed or repeated actions. No live message delivery exists in `/product` today.

@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { productClient, productConfigured } from "../../server/product";
-import { createAgency, reviewOpportunity, sendSignIn, signOut } from "./actions";
+import { createAgency, reviewOpportunity, sendSignIn, setSourceEnabled, signOut } from "./actions";
+import ImportForm from "./import-form";
 import OpportunityForm from "./opportunity-form";
 import ProfileForm from "./profile-form";
 import RatingForm from "./rating-form";
+import SourceForm from "./source-form";
+import { sourceExpired, sourceStatusAsOf } from "./source-status";
 import "./product.css";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +40,12 @@ const notices: Record<string, string> = {
   "rating-invalid": "Choose a relevance rating and a reason when it is not relevant.",
   "rating-error": "The relevance rating could not be saved. Try again.",
   "rating-saved": "Relevance rating saved.",
+  "source-saved": "Source registered. Review it below, then enable it before importing.",
+  "source-updated": "Source availability updated.",
+  "source-error": "The source could not be updated. Reload and try again.",
+  "source-invalid": "The source change was invalid or no longer permitted.",
+  "source-expired": "This source's permission has expired. Register a new source after renewing permission.",
+  "import-saved": "Opportunity imported with its source record.",
 };
 
 const auditLabels: Record<string, string> = {
@@ -77,9 +86,19 @@ export default async function Product({ searchParams }: {
         .select("services, target_customers, minimum_budget_inr")
         .eq("workspace_id", member.workspace_id).single()
     : { data: null, error: null };
+  const { data: sources, error: sourcesError } = member && client
+    ? await client.from("agency_sources")
+        .select("id, label, kind, permission_evidence, permission_expires_at, enabled, created_at")
+        .eq("workspace_id", member.workspace_id)
+        .order("created_at", { ascending: false })
+    : { data: null, error: null };
+  const sourceAsOf = await sourceStatusAsOf();
+  const sourceLabels = new Map(sources?.map((source) => [source.id, source.label]) ?? []);
+  const importableSources = sources?.filter((source) =>
+    source.enabled && !sourceExpired(source.permission_expires_at, sourceAsOf)) ?? [];
   const { data: opportunities, error: opportunitiesError } = member && client
     ? await client.from("agency_opportunities")
-        .select("id, company, title, service, brief, source_reference, permission_basis, status, relevance, rejection_reason, rated_at, captured_at")
+        .select("id, company, title, service, brief, source_reference, permission_basis, source_id, external_item_id, imported_at, status, relevance, rejection_reason, rated_at, captured_at")
         .eq("workspace_id", member.workspace_id)
         .order("captured_at", { ascending: false }).limit(50)
     : { data: null, error: null };
@@ -166,10 +185,48 @@ export default async function Product({ searchParams }: {
                       minimumBudget={profile.minimum_budget_inr} />
                   )}
                 </section>}
+                {member.role === "owner" && (
+                  <section className="product-card"><h2>Register an agency source</h2>
+                    <p>Record a source your agency controls or is authorized to use. Registration does not connect to the source or fetch any items.</p>
+                    <SourceForm />
+                  </section>
+                )}
+                <section className="product-card"><h2>Agency sources</h2>
+                  <p>Imports require an enabled source with unexpired permission. Permission evidence is a team attestation.</p>
+                  {sourcesError && <p role="alert">Sources could not be loaded. Reload to retry.</p>}
+                  {!sourcesError && !sources?.length && <p>No sources registered yet.</p>}
+                  <div className="product-leads">
+                    {sources?.map((source) => {
+                      const expired = sourceExpired(source.permission_expires_at, sourceAsOf);
+                      return <article key={source.id}>
+                        <div className="product-lead-head"><strong>{source.label}</strong><span>{expired ? "Expired" : source.enabled ? "Enabled" : "Disabled"}</span></div>
+                        <p>{source.kind === "agency_inbound" ? "Agency inbound requests" : "Authorized agency export"} · Permission valid through {new Date(source.permission_expires_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
+                        <details><summary>Permission evidence</summary><p>{source.permission_evidence}</p></details>
+                        {member.role === "owner" && (
+                          <form action={setSourceEnabled}>
+                            <input type="hidden" name="id" value={source.id} />
+                            <input type="hidden" name="enabled" value={source.enabled ? "no" : "yes"} />
+                            <button type="submit" disabled={expired && !source.enabled} aria-label={`${source.enabled ? "Disable" : "Enable"} ${source.label}`}>
+                              {source.enabled ? "Disable source" : "Enable source"}
+                            </button>
+                          </form>
+                        )}
+                        {expired && <p>Permission expired. Register a new source after renewing it.</p>}
+                      </article>;
+                    })}
+                  </div>
+                </section>
                 {member.role !== "viewer" && (
                   <section className="product-card"><h2>Add an opportunity</h2>
                     <p>Record a brief you received or have permission to evaluate. No source is fetched and nothing is sent.</p>
                     <OpportunityForm />
+                  </section>
+                )}
+                {member.role !== "viewer" && (
+                  <section className="product-card"><h2>Import a source item</h2>
+                    <p>Paste one item from a registered agency source. The source item ID is used to detect duplicates. No URL or source is fetched.</p>
+                    {sourcesError ? <p role="alert">Sources could not be loaded. Reload before importing.</p>
+                      : <ImportForm sources={importableSources} />}
                   </section>
                 )}
                 <section className="product-card"><h2>Opportunities</h2>
@@ -185,6 +242,7 @@ export default async function Product({ searchParams }: {
                       <article key={lead.id}>
                         <div className="product-lead-head"><div><strong>{lead.company}</strong><h3>{lead.title}</h3></div><span>{lead.status}</span></div>
                         <p>{lead.service} · Added {new Date(lead.captured_at).toLocaleDateString("en-IN")}</p>
+                        <p>{lead.source_id ? `Imported from ${sourceLabels.get(lead.source_id) ?? "a registered source"} · item ${lead.external_item_id ?? "unknown"}` : "Entered manually"}</p>
                         <p>Relevance: {lead.relevance ? lead.relevance.replaceAll("_", " ") : "Not rated"}{lead.rejection_reason ? ` · ${lead.rejection_reason.replaceAll("_", " ")}` : ""}</p>
                         <details><summary aria-label={`Read brief and source for ${lead.company}: ${lead.title}`}>Read brief and source</summary><p>{lead.brief}</p><p>Source: {lead.source_reference}</p><p>Permission: {lead.permission_basis.replaceAll("_", " ")}</p></details>
                         {member.role !== "viewer" && (
