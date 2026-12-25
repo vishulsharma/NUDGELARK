@@ -18,6 +18,10 @@ The [local API](app/api/workspace/route.ts) handles a separate protected shortli
 
 The local prototype migration runs once during initial database creation. Future changes to that local store require a migration runner. The separate `/product` migrations have been applied to hosted Supabase, but Auth callback and pooled production behavior are not yet verified in a browser. Prototype browser tests use an isolated in-memory database and a separate code directory.
 
+## Offline discovery in the product workspace
+
+The [discovery migration](supabase/migrations/20261225122000_offline_discovery.sql) stores one versioned brief and its synthetic suggestions per workspace. A due scan uses the authenticated editor's membership and locks the brief for the transaction. A human accepts a current suggestion to create or reuse a mock lead and link its synthetic signal. Downstream review reads the existing lead and signal tables. The browser checks due times while the page is open. An unattended scheduler is pending.
+
 ## Planned production path
 
 The implemented production path is `/product`. Supabase Auth supplies the identity, server actions validate the session with `getUser`, and public-schema workspace, membership, profile, opportunity and audit tables enforce tenant access through row policies. A private-schema security-definer function creates the workspace, owner membership and empty profile in one transaction. The user cannot supply the owner ID or edit membership through the app. Opportunity actions derive one active workspace from the session and the database checks it again. Each opportunity stores its latest relevance rating and a fixed reason code when marked not relevant. Database triggers set the rating actor and timestamp and insert workspace, profile, opportunity and rating audit events in the mutation transaction; clients have no audit write privilege and only active owners can read events. Audit rows store IDs, status/rating labels and timestamps, not source text or profile content. A recorded source permission basis is a user attestation. This path does not use the prototype's local code issuer or database.
