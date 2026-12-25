@@ -169,6 +169,19 @@ export async function reviewOpportunity(form: FormData) {
   redirect("/product?notice=review-saved");
 }
 
+export async function createDealFromOpportunity(form: FormData) {
+  const { client } = await editorWorkspace();
+  const id = value(form, "opportunity_id");
+  if (!isUuid(id)) redirect("/product?notice=deal-invalid");
+  // The database function derives the workspace, checks the current member's
+  // editor role and requires a qualified opportunity in that workspace.
+  const { data, error } = await client.rpc("create_deal_from_opportunity", {
+    opportunity_id: id,
+  });
+  if (error || !isUuid(data)) redirect("/product?notice=deal-error");
+  redirect("/product?notice=deal-saved");
+}
+
 export async function rateOpportunity(form: FormData) {
   const { client, workspaceId } = await editorWorkspace();
   const id = value(form, "id");

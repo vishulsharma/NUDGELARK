@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { productClient, productConfigured } from "../../server/product";
+import { matchLead } from "../../server/lead-matching";
 import { createAgency, reviewOpportunity, sendSignIn, setSourceEnabled, signOut } from "./actions";
+import DealHandoffForm from "./deal-handoff-form";
 import ImportForm from "./import-form";
+import MatchReview from "./match-review";
 import OpportunityForm from "./opportunity-form";
 import ProfileForm from "./profile-form";
 import RatingForm from "./rating-form";
@@ -46,6 +49,9 @@ const notices: Record<string, string> = {
   "source-invalid": "The source change was invalid or no longer permitted.",
   "source-expired": "This source's permission has expired. Register a new source after renewing permission.",
   "import-saved": "Opportunity imported with its source record.",
+  "deal-saved": "Qualified opportunity added to your workspace CRM.",
+  "deal-invalid": "The CRM handoff was invalid. Reload and try again.",
+  "deal-error": "The CRM handoff could not be completed. Reload and try again.",
 };
 
 const auditLabels: Record<string, string> = {
@@ -54,6 +60,8 @@ const auditLabels: Record<string, string> = {
   "opportunity.created": "Opportunity added",
   "opportunity.reviewed": "Opportunity review changed",
   "opportunity.rated": "Opportunity relevance rated",
+  "deal.created": "Qualified lead added to CRM",
+  "deal.stage_changed": "CRM deal stage changed",
 };
 
 export default async function Product({ searchParams }: {
@@ -102,6 +110,21 @@ export default async function Product({ searchParams }: {
         .eq("workspace_id", member.workspace_id)
         .order("captured_at", { ascending: false }).limit(50)
     : { data: null, error: null };
+  const { data: deals, error: dealsError } = member && client && opportunities?.length
+    ? await client.from("agency_deals")
+        .select("id, opportunity_id, stage, created_at")
+        .eq("workspace_id", member.workspace_id)
+        .in("opportunity_id", opportunities.map((lead) => lead.id))
+    : { data: null, error: null };
+  const dealsByOpportunity = new Map(deals?.map((deal) => [deal.opportunity_id, deal]) ?? []);
+  const matches = profile && opportunities && !profileError && !opportunitiesError
+    ? await Promise.all(opportunities.map((lead) => matchLead({
+        profile: { services: profile.services, target_customers: profile.target_customers },
+        opportunity: { id: lead.id, company: lead.company, title: lead.title,
+          service: lead.service, brief: lead.brief },
+      })))
+    : [];
+  const matchesByOpportunity = new Map(opportunities?.map((lead, index) => [lead.id, matches[index]]) ?? []);
   const [reviewedResult, relevantResult] = member && client
     ? await Promise.all([
         client.from("agency_opportunities").select("id", { count: "exact", head: true })
@@ -236,6 +259,7 @@ export default async function Product({ searchParams }: {
                   )}
                   {(reviewedResult.error || relevantResult.error) && <p role="alert">Rating counts could not be loaded.</p>}
                   {opportunitiesError && <p role="alert">Opportunities could not be loaded. Reload to retry.</p>}
+                  {dealsError && <p role="alert">CRM deals could not be loaded. Reload before handing off a qualified lead.</p>}
                   {!opportunitiesError && !opportunities?.length && <p>No opportunities recorded yet.</p>}
                   <div className="product-leads">
                     {opportunities?.map((lead) => (
@@ -245,6 +269,8 @@ export default async function Product({ searchParams }: {
                         <p>{lead.source_id ? `Imported from ${sourceLabels.get(lead.source_id) ?? "a registered source"} · item ${lead.external_item_id ?? "unknown"}` : "Entered manually"}</p>
                         <p>Relevance: {lead.relevance ? lead.relevance.replaceAll("_", " ") : "Not rated"}{lead.rejection_reason ? ` · ${lead.rejection_reason.replaceAll("_", " ")}` : ""}</p>
                         <details><summary aria-label={`Read brief and source for ${lead.company}: ${lead.title}`}>Read brief and source</summary><p>{lead.brief}</p><p>Source: {lead.source_reference}</p><p>Permission: {lead.permission_basis.replaceAll("_", " ")}</p></details>
+                        {matchesByOpportunity.get(lead.id) ? <MatchReview match={matchesByOpportunity.get(lead.id)!} />
+                          : <p>Match evidence is unavailable until the agency profile and opportunity load.</p>}
                         {member.role !== "viewer" && (
                           <form action={reviewOpportunity} className="product-review" key={`${lead.id}:${lead.status}`}>
                             <input type="hidden" name="id" value={lead.id} />
@@ -256,6 +282,11 @@ export default async function Product({ searchParams }: {
                           </form>
                         )}
                         {member.role !== "viewer" && <RatingForm key={`${lead.id}:${lead.relevance}:${lead.rejection_reason}`} id={lead.id} name={`${lead.company}: ${lead.title}`} initialRating={lead.relevance} initialReason={lead.rejection_reason} />}
+                        {dealsByOpportunity.get(lead.id) ? (
+                          <p className="product-deal-state"><strong>In workspace CRM:</strong> {dealsByOpportunity.get(lead.id)!.stage.replaceAll("_", " ")} · Added {new Date(dealsByOpportunity.get(lead.id)!.created_at).toLocaleDateString("en-IN")}</p>
+                        ) : !dealsError && lead.status === "qualified" && member.role !== "viewer" ? (
+                          <DealHandoffForm opportunityId={lead.id} name={`${lead.company}: ${lead.title}`} />
+                        ) : null}
                       </article>
                     ))}
                   </div>

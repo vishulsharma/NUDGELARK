@@ -58,6 +58,10 @@ test("product workspace creation, isolation, and read-only membership", async ()
       new URL("../supabase/migrations/20261225052025_agency_sources.sql", import.meta.url),
       "utf8",
     ));
+    await db.exec(await readFile(
+      new URL("../supabase/migrations/20261225053600_crm_handoff.sql", import.meta.url),
+      "utf8",
+    ));
     await db.query("insert into auth.users values ($1),($2),($3),($4)", [north, west, viewer, editor]);
     const asUser = (user, work) => db.transaction(async (tx) => {
       await tx.exec("set local role authenticated");
@@ -227,6 +231,52 @@ test("product workspace creation, isolation, and read-only membership", async ()
     assert.equal((await asUser(west, (tx) => tx.query(
       "select count(*)::int as count from public.agency_audit_events",
     ))).rows[0].count, 1);
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "select public.create_deal_from_opportunity($1)", [lead],
+    )));
+    await asUser(north, (tx) => tx.query(
+      "update public.agency_opportunities set status='qualified' where id=$1", [lead],
+    ));
+    const dealId = (await asUser(north, (tx) => tx.query(
+      "select public.create_deal_from_opportunity($1) as id", [lead],
+    ))).rows[0].id;
+    assert.equal((await asUser(north, (tx) => tx.query(
+      "select public.create_deal_from_opportunity($1) as id", [lead],
+    ))).rows[0].id, dealId);
+    assert.deepEqual((await asUser(north, (tx) => tx.query(
+      "select opportunity_id,stage from public.agency_deals where id=$1", [dealId],
+    ))).rows[0], { opportunity_id: lead, stage: 'qualified' });
+    assert.equal((await asUser(west, (tx) => tx.query(
+      "select * from public.agency_deals where id=$1", [dealId],
+    ))).rows.length, 0);
+    await assert.rejects(asUser(west, (tx) => tx.query(
+      "select public.create_deal_from_opportunity($1)", [lead],
+    )));
+    assert.equal((await asUser(west, (tx) => tx.query(
+      "update public.agency_deals set stage='won' where id=$1", [dealId],
+    ))).affectedRows, 0);
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "insert into public.agency_deals(workspace_id,opportunity_id) values ($1,$2)",
+      [createdNorth, lead],
+    )));
+    await asUser(north, (tx) => tx.query(
+      "update public.agency_deals set stage='proposal' where id=$1", [dealId],
+    ));
+    assert.equal((await asUser(north, (tx) => tx.query(
+      "select stage from public.agency_deals where id=$1", [dealId],
+    ))).rows[0].stage, 'proposal');
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "update public.agency_deals set stage='invalid' where id=$1", [dealId],
+    )));
+    await assert.rejects(asUser(north, (tx) => tx.query(
+      "update public.agency_deals set workspace_id=$2 where id=$1", [dealId, createdWest],
+    )));
+    assert.deepEqual((await asUser(north, (tx) => tx.query(
+      "select action,previous_status,next_status from public.agency_audit_events where action like 'deal.%' order by id",
+    ))).rows.map((row) => [row.action, row.previous_status, row.next_status]), [
+      ['deal.created', null, 'qualified'],
+      ['deal.stage_changed', 'qualified', 'proposal'],
+    ]);
     const sourceId = (await asUser(north, (tx) => tx.query(
       `insert into public.agency_sources
        (workspace_id,kind,label,permission_basis,permission_evidence,permission_expires_at)
@@ -302,6 +352,15 @@ test("product workspace creation, isolation, and read-only membership", async ()
     await db.query("insert into public.agency_memberships values ($1,$2,'viewer',true)",
       [createdNorth, viewer]);
     assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select * from public.agency_deals where id=$1", [dealId],
+    ))).rows.length, 1);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "update public.agency_deals set stage='won' where id=$1", [dealId],
+    ))).affectedRows, 0);
+    await assert.rejects(asUser(viewer, (tx) => tx.query(
+      "select public.create_deal_from_opportunity($1)", [lead],
+    )));
+    assert.equal((await asUser(viewer, (tx) => tx.query(
       "select * from public.agency_sources where id=$1", [sourceId],
     ))).rows.length, 1);
     assert.equal((await asUser(viewer, (tx) => tx.query(
@@ -344,6 +403,9 @@ test("product workspace creation, isolation, and read-only membership", async ()
     assert.equal((await asUser(viewer, (tx) => tx.query(
       "select * from public.agency_sources where id=$1", [sourceId],
     ))).rows.length, 0);
+    assert.equal((await asUser(viewer, (tx) => tx.query(
+      "select * from public.agency_deals where id=$1", [dealId],
+    ))).rows.length, 0);
     await db.query("insert into public.agency_memberships values ($1,$2,'editor',true)",
       [createdNorth, editor]);
     await assert.rejects(asUser(editor, (tx) => tx.query(
@@ -356,6 +418,15 @@ test("product workspace creation, isolation, and read-only membership", async ()
     assert.equal((await asUser(editor, (tx) => tx.query(
       importSql, [createdNorth, sourceId, 'message-105', 'direct_request'],
     ))).rows.length, 1);
+    await asUser(editor, (tx) => tx.query(
+      "update public.agency_opportunities set status='qualified' where id=$1", [imported.id],
+    ));
+    const editorDealId = (await asUser(editor, (tx) => tx.query(
+      "select public.create_deal_from_opportunity($1) as id", [imported.id],
+    ))).rows[0].id;
+    assert.equal((await asUser(editor, (tx) => tx.query(
+      "select public.create_deal_from_opportunity($1) as id", [imported.id],
+    ))).rows[0].id, editorDealId);
     const editorLead = (await asUser(editor, (tx) => tx.query(
       `insert into public.agency_opportunities
        (workspace_id,company,title,service,brief,source_reference,permission_basis)
@@ -377,7 +448,16 @@ test("product workspace creation, isolation, and read-only membership", async ()
     assert.equal((await asUser(editor, (tx) => tx.query(
       "update public.agency_opportunities set relevance='relevant',rejection_reason=null where id=$1", [editorLead],
     ))).affectedRows, 0);
+    assert.equal((await asUser(editor, (tx) => tx.query(
+      "update public.agency_deals set stage='won' where id=$1", [editorDealId],
+    ))).affectedRows, 0);
+    await assert.rejects(asUser(editor, (tx) => tx.query(
+      "select public.create_deal_from_opportunity($1)", [imported.id],
+    )));
     await db.query("delete from auth.users where id=$1", [editor]);
+    assert.equal((await asUser(north, (tx) => tx.query(
+      "select created_by from public.agency_deals where id=$1", [editorDealId],
+    ))).rows[0].created_by, null);
     const preserved = (await asUser(north, (tx) => tx.query(
       "select created_by,rated_by,relevance,rejection_reason from public.agency_opportunities where id=$1", [editorLead],
     ))).rows;
