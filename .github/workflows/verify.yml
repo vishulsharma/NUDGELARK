@@ -26,12 +26,6 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test:db
-      - run: pnpm test:product-db
-      - run: node --test scripts/product-callback.test.mjs
-      - run: node --test scripts/source-input.test.mjs
-      - run: node --test scripts/lead-matching.test.mjs
-      - run: node --test scripts/customer-icp.test.mjs scripts/icp-isolation.test.mjs
-      - run: node --test scripts/lead-import.test.mjs scripts/lead-isolation.test.mjs
-      - run: node --test scripts/signal-isolation.test.mjs
+      - name: Run regression suites
+        run: node --test --test-concurrency=2 scripts/*.test.mjs
       - run: pnpm build
