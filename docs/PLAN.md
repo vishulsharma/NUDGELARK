@@ -30,4 +30,4 @@ Place secrets in the gitignored local environment or an approved secret manager,
 ## Release record
 
 - Foundation at discovery commit 24593f4 passed CI and local two-tenant tests. The real browser sign-in flow remains unverified.
-- CRM and matching work from the previous wave is under integration review. No live model provider or hosted CRM migration is enabled.
+- Local CRM handoff and evidence review are committed at 3f4e8a9. Eleven local tests passed across the product database, Auth callback, source input and matching suites. The service match is deterministic. The model adapter needs a configured provider. The CRM migration is pending deployment approval.
