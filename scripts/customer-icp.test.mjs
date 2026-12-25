@@ -39,4 +39,5 @@ test("file and row limits stop overlarge inputs", () => {
   const header = "industry,region,service\n";
   assert.throws(() => analyzeCustomerCsv(header + "Retail,Mumbai,SEO\n".repeat(501)), IcpCsvError);
   assert.throws(() => analyzeCustomerCsv(header + "Retail,Mumbai," + "x".repeat(256 * 1024)), IcpCsvError);
+  assert.throws(() => analyzeCustomerCsv(header + Array.from({ length: 51 }, (_, i) => `Industry ${i},Mumbai,SEO\n`).join("")), IcpCsvError);
 });
