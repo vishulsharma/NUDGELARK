@@ -102,17 +102,19 @@ export default async function Product({ searchParams }: {
       .select("name, industries, regions, services, size_bands, sample_size, source_evidence, source_imported_at")
       .eq("workspace_id", member.workspace_id).maybeSingle()
     : { data: null, error: null };
+  const asOf = new Date(await sourceStatusAsOf()).toISOString();
   const { data: importedLeads, error: importedLeadsError } = member && client
     ? await client.from("agency_leads")
       .select("id, company, domain, service, mock, verification_status")
       .eq("workspace_id", member.workspace_id)
+      .gt("permission_expires_at", asOf)
       .order("created_at", { ascending: false }).limit(25)
     : { data: null, error: null };
-  const asOf = new Date(await sourceStatusAsOf()).toISOString();
   const { data: signals, error: signalsError } = member && client
     ? await client.from("agency_signals")
-      .select("id, headline, signal_kind, evidence_reference, observed_at, mock")
+      .select("id, headline, signal_kind, evidence_reference, observed_at, mock, agency_leads!inner(permission_expires_at)")
       .eq("workspace_id", member.workspace_id).gt("expires_at", asOf)
+      .gt("agency_leads.permission_expires_at", asOf)
       .gt("permission_expires_at", asOf).order("observed_at", { ascending: false }).limit(25)
     : { data: null, error: null };
   const { data: profile, error: profileError } = member && client

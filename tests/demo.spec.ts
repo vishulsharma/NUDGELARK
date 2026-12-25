@@ -65,7 +65,7 @@ test("website, sidebar, all 17 modules, global search and usage controls", async
   test.setTimeout(90000);
   await p.goto("/");
   await fit(p);
-  await p.getByRole("link", { name: "Open dashboard" }).press("Enter");
+  await p.getByRole("link", { name: "Explore the demo" }).press("Enter");
   await p.waitForURL("**/dashboard");
   await p.waitForLoadState("networkidle");
   await p.screenshot({ path: info.outputPath("overview.png"), fullPage: true });

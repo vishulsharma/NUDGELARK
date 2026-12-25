@@ -62,6 +62,23 @@ test('signals enforce source, freshness, lead tenant, replay and revocation', as
        now()-interval '1 day',now()-interval '1 hour',now()+interval '1 day')`,[north,lead])));
     await assert.rejects(asUser(users[0],(tx) => tx.query(
       "update public.agency_signals set headline='Forged' where id=$1",[id])));
+    await db.query("update public.agency_leads set permission_expires_at=now()-interval '1 second' where id=$1",[lead]);
+    await assert.rejects(
+      asUser(users[0],(tx) => tx.query(insert,[north,lead,'obs-expired-parent'])),
+      /Signal lead unavailable or out of scope/
+    );
+    await db.query("update public.agency_leads set permission_expires_at=now()+interval '1 day' where id=$1",[lead]);
+    const mockLead = (await asUser(users[0], (tx) => tx.query(
+      `insert into public.agency_leads(workspace_id, company, domain, service,
+        source_kind, source_reference, license_ref, provider_record_id, permission_expires_at)
+       values ($1, 'Mock Co', 'mock.example.test', 'Design', 'licensed_provider_mock',
+        'Offline fixture', 'synthetic-license-for-tests', 'mock-001', now()+interval '1 day')
+       returning id`, [north]
+    ))).rows[0].id;
+    await assert.rejects(
+      asUser(users[0], (tx) => tx.query(insert, [north, mockLead, 'obs-mock-parent'])),
+      /Signal lead unavailable or out of scope/
+    );
     await db.query('update public.agency_memberships set active=false where user_id=$1',[users[2]]);
     assert.equal((await asUser(users[2],(tx) => tx.query(
       'select * from public.agency_signals where id=$1',[id]))).rows.length,0);

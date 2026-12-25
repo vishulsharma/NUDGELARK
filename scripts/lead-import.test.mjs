@@ -17,6 +17,8 @@ test("lead CSV normalizes bounded fields without source authority in rows", () =
   assert.throws(() => parseLeadCsv("company,domain,service\n=cmd,example.test,Web"), LeadImportError);
   assert.throws(() => parseLeadCsv("company,domain,service\nAcme,http://example.test,Web"), LeadImportError);
   assert.throws(() => parseLeadCsv("company,domain,service\nAcme,127.0.0.1,Web"), LeadImportError);
+  for (const domain of ["https://[::1]", "https://0x7f000001", "https://127.1", "www.127.0.0.1"])
+    assert.throws(() => normalizeDomain(domain), LeadImportError);
   assert.throws(() => parseLeadCsv("company,domain,service\nAcme,example.test,Web\n".repeat(10000)), LeadImportError);
 });
 
