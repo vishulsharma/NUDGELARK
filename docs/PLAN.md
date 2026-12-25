@@ -31,3 +31,4 @@ Place secrets in the gitignored local environment or an approved secret manager,
 
 - Foundation at discovery commit 24593f4 passed CI and local two-tenant tests. The real browser sign-in flow remains unverified.
 - Local CRM handoff and evidence review are committed at 3f4e8a9. Eleven local tests passed across the product database, Auth callback, source input and matching suites. The service match is deterministic. The model adapter needs a configured provider. The CRM migration is pending deployment approval.
+- ICP implemented locally. The product derives editable suggestions from a bounded customer CSV and saves aggregate evidence counts. The preview sample is fictional and cannot be saved through the form. Six parser and database tests pass. Aggregate counts remain workspace assertions under direct database access. Real customer data and hosted browser verification are pending.

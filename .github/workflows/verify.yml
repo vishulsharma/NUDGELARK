@@ -31,4 +31,5 @@ jobs:
       - run: node --test scripts/product-callback.test.mjs
       - run: node --test scripts/source-input.test.mjs
       - run: node --test scripts/lead-matching.test.mjs
+      - run: node --test scripts/customer-icp.test.mjs scripts/icp-isolation.test.mjs
       - run: pnpm build

@@ -3,6 +3,7 @@ import { productClient, productConfigured } from "../../server/product";
 import { matchLead } from "../../server/lead-matching";
 import { createAgency, reviewOpportunity, sendSignIn, setSourceEnabled, signOut } from "./actions";
 import DealHandoffForm from "./deal-handoff-form";
+import IcpWorkbench from "./icp-workbench";
 import ImportForm from "./import-form";
 import MatchReview from "./match-review";
 import OpportunityForm from "./opportunity-form";
@@ -20,6 +21,7 @@ export const metadata = {
 };
 
 const notices: Record<string, string> = {
+  "icp-saved": "Customer profile saved.",
   configure: "Set the Supabase and site URL environment variables to enable this workspace.",
   email: "Enter a valid email address.",
   "mail-error": "We could not send a sign-in link. Try again shortly.",
@@ -89,6 +91,11 @@ export default async function Product({ searchParams }: {
   const { data: workspace } = member && client
     ? await client.from("agency_workspaces").select("name").eq("id", member.workspace_id).single()
     : { data: null };
+  const { data: customerIcp, error: customerIcpError } = member && client && member.role !== "viewer"
+    ? await client.from("agency_icps")
+      .select("name, industries, regions, services, size_bands, sample_size, source_evidence, source_imported_at")
+      .eq("workspace_id", member.workspace_id).maybeSingle()
+    : { data: null, error: null };
   const { data: profile, error: profileError } = member && client
     ? await client.from("agency_profiles")
         .select("services, target_customers, minimum_budget_inr")
@@ -208,6 +215,9 @@ export default async function Product({ searchParams }: {
                       minimumBudget={profile.minimum_budget_inr} />
                   )}
                 </section>}
+                {member.role !== "viewer" && (customerIcpError
+                  ? <section className="product-card"><h2>Customer profile unavailable</h2><p role="alert">Reload to retry.</p></section>
+                  : <IcpWorkbench key={member.workspace_id} saved={customerIcp} />)}
                 {member.role === "owner" && (
                   <section className="product-card"><h2>Register an agency source</h2>
                     <p>Record a source your agency controls or is authorized to use. Registration does not connect to the source or fetch any items.</p>
