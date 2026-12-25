@@ -1,5 +1,7 @@
 # Delivery roadmap
 
+[The SaaS delivery plan](docs/PLAN.md) is the current implementation order. This document records the prototype and earlier product milestones.
+
 Milestone 1 is implemented locally. Milestones 2–6 remain open. Founder validation is pending.
 
 ## 1. Local agency demo
@@ -27,20 +29,24 @@ Prototype 2.1.1 extends the existing 17 modules with bulk lead review, deduplica
 
 2.2 alpha starts with a separate, local shortlist. Two synthetic agencies exercise server sessions, membership checks, PostgreSQL row policies and audit events. Next verify Supabase Auth and migration compatibility in an isolated environment, then extend protected storage to CRM records. Founder validation remains open.
 
+The real product path now lives at `/product`: email sign-in through Supabase, atomic agency creation, a tenant-scoped profile, manually entered opportunities with review status and current relevance rating, workspace counts, and an owner-only audit trail for mutations. Its migrations are applied to the Nudgelark project in Mumbai. Local isolation tests and hosted privilege checks cover the database boundary. The project owner configured the local Auth redirect. Supabase accepted email sign-in requests, but end-to-end sign-in and the signed-in rating UI remain unverified. Source permissions are recorded from the user but not independently verified. Automated discovery, matching, CRM and delivery are still open.
+
 - [ ] Add authentication, membership checks, storage policies and audit events.
 - [ ] Test two workspaces, revoked roles, data deletion and backup restoration.
 
-## 4. Introduce live AI and approved data
+## 4. Build the core lead engine
 
-- [ ] Document source permissions and retention. Minimize provider context and enforce spend limits.
-- [ ] Compare draft quality against the local baseline. Run [AI_POLICY.md](AI_POLICY.md) evaluations before release.
+- [ ] Add an agency-approved source registry, provenance, deduplication and controlled ingestion. Verify source rights before enabling any live fetch.
+- [ ] Add evidence-backed matching using the agency profile and verified portfolio. Minimize provider context, enforce spend limits and compare quality with the local baseline under [AI_POLICY.md](AI_POLICY.md).
+- [ ] Persist tenant-scoped companies, contacts, opportunities, stages and activity in the real product. Test cross-workspace references and deletion.
 
-## 5. Pilot email and replies
+## 5. Complete the approved outreach loop
 
-- [ ] Start with test inboxes. Verify credentials, approvals, opt-outs, duplicate prevention and emergency shutdown.
+- [ ] Add versioned drafts and explicit approval binding before dispatch. Start sending with test inboxes only; verify credentials, opt-outs, duplicate prevention and emergency shutdown.
+- [ ] Ingest authenticated replies, pause follow-ups and reconcile uncertain sends before retrying.
 - [ ] Run all relevant [THREAT_MODEL.md](THREAT_MODEL.md) cases and rehearse [SECURITY.md](SECURITY.md) incident response.
 - [ ] Review applicable provider rules and outreach obligations before enabling any live recipients.
 
-## 6. Expand only after pilot review
+## 6. Pilot and expand
 
-Evaluate CRM, billing and channel integrations individually. Require evidence of user demand, permitted access, unit economics and a tested rollback path for each addition.
+Pilot one complete discovery-to-reply workflow with permitted sources. Expand source types, AI agents, CRM views, campaigns, billing and channels individually based on observed relevance, decision time, return use, unit economics and a tested rollback path.

@@ -3,8 +3,9 @@
   "version": "2.2.0-alpha.1",
   "private": true,
   "scripts": {
-    "access":"node scripts/access.mjs",
-    "test:db":"node --test scripts/isolation.test.mjs",
+    "access": "node scripts/access.mjs",
+    "test:db": "node --test scripts/isolation.test.mjs",
+    "test:product-db": "node --test scripts/product-isolation.test.mjs",
     "dev": "next dev -H 127.0.0.1",
     "build": "next build --webpack",
     "start": "next start -H 127.0.0.1",
@@ -14,6 +15,8 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.4",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.121.0",
     "lucide-react": "^1.94.0",
     "next": "^16.5.3",
     "react": "^19.3.1",

@@ -26,7 +26,7 @@ export async function openStore(path?: string) {
  grant usage on schema auth to authenticated;`);
       await tx.exec(
         await readFile(
-          join(process.cwd(), "supabase/migrations/202612230001_workspace.sql"),
+          join(process.cwd(), "supabase/local/workspace.sql"),
           "utf8",
         ),
       );
