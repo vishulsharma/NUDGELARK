@@ -39,7 +39,7 @@ export default function LeadImportWorkbench() {
     try {
       if (file.size > 256 * 1024) throw new LeadImportError("The CSV must be 256 KB or smaller.");
       const candidates = parseLeadCsv(await file.text());
-      if (current === currentFile.current) setPreview(`${candidates.length} rows ready to import. Duplicate domains and emails will be skipped. Email verification has not run.`);
+      if (current === currentFile.current) setPreview(`${candidates.length} rows passed validation. Repeated emails and repeated company-only records will be skipped. Email verification has not run.`);
     } catch (error) {
       if (current === currentFile.current)
         setPreview(error instanceof LeadImportError ? error.message : "The CSV could not be read.");

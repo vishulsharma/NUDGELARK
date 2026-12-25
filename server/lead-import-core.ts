@@ -82,7 +82,10 @@ export function normalizeDomain(value: string): string {
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash)
     throw new LeadImportError("Use a company domain or HTTPS homepage URL.");
   const domain = url.hostname.toLowerCase().replace(/^www\./, "");
-  if (domain.length > 253 || !domain.includes(".") || /^(?:[0-9]+\.){3}[0-9]+$/.test(domain) || domain.split(".").some((part) =>
+  // URL canonicalizes IPv4 literals to dotted decimal. IPv6 literals also
+  // fail the DNS label check below. Keep this parser usable in the browser.
+  const ipv4Literal = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(domain);
+  if (domain.length > 253 || !domain.includes(".") || ipv4Literal || domain.split(".").some((part) =>
     !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part)))
     throw new LeadImportError("Invalid company domain.");
   return domain;
