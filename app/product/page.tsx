@@ -5,6 +5,7 @@ import { createAgency, reviewOpportunity, sendSignIn, setSourceEnabled, signOut 
 import DealHandoffForm from "./deal-handoff-form";
 import IcpWorkbench from "./icp-workbench";
 import ImportForm from "./import-form";
+import LeadImportWorkbench from "./lead-import-workbench";
 import MatchReview from "./match-review";
 import OpportunityForm from "./opportunity-form";
 import ProfileForm from "./profile-form";
@@ -95,6 +96,12 @@ export default async function Product({ searchParams }: {
     ? await client.from("agency_icps")
       .select("name, industries, regions, services, size_bands, sample_size, source_evidence, source_imported_at")
       .eq("workspace_id", member.workspace_id).maybeSingle()
+    : { data: null, error: null };
+  const { data: importedLeads, error: importedLeadsError } = member && client
+    ? await client.from("agency_leads")
+      .select("id, company, domain, service, mock, verification_status")
+      .eq("workspace_id", member.workspace_id)
+      .order("created_at", { ascending: false }).limit(25)
     : { data: null, error: null };
   const { data: profile, error: profileError } = member && client
     ? await client.from("agency_profiles")
@@ -218,6 +225,15 @@ export default async function Product({ searchParams }: {
                 {member.role !== "viewer" && (customerIcpError
                   ? <section className="product-card"><h2>Customer profile unavailable</h2><p role="alert">Reload to retry.</p></section>
                   : <IcpWorkbench key={member.workspace_id} saved={customerIcp} />)}
+                {member.role !== "viewer" && <LeadImportWorkbench key={member.workspace_id} />}
+                <section className="product-card">
+                  <h2>Recent imported leads</h2>
+                  {importedLeadsError ? <p role="alert">Leads could not be loaded. Reload to retry.</p>
+                    : importedLeads?.length ? <ul>{importedLeads.map((lead) => (
+                      <li key={lead.id}>{lead.company} ({lead.domain}) · {lead.service} · {lead.mock
+                        ? "Mock verification" : "Email verification"}: {lead.verification_status}</li>
+                    ))}</ul> : <p>No leads imported yet.</p>}
+                </section>
                 {member.role === "owner" && (
                   <section className="product-card"><h2>Register an agency source</h2>
                     <p>Record a source your agency controls or is authorized to use. Registration does not connect to the source or fetch any items.</p>
